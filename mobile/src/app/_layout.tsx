@@ -6,6 +6,7 @@ import { useEffect } from 'react';
 import { useSession, SessionProvider } from '@/auth/session';
 import { ConnectionProblem } from '@/components/connection-problem';
 import { useAppTheme } from '@/hooks/use-app-theme';
+import { ReminderSync } from '@/reminders/reminder-sync';
 import { navigationTheme } from '@/theme/navigation-theme';
 import { AppThemeProvider } from '@/theme/theme-provider';
 
@@ -24,7 +25,7 @@ export default function RootLayout() {
 
 function RootNavigator() {
   const { scheme, colors } = useAppTheme();
-  const { status } = useSession();
+  const { status, user } = useSession();
 
   useEffect(() => {
     if (status !== 'restoring') {
@@ -42,6 +43,7 @@ function RootNavigator() {
   return (
     <ThemeProvider value={navigationTheme(scheme, colors)}>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
+      {status === 'signedIn' ? <ReminderSync userId={user?.id ?? null} /> : null}
       {status === 'unreachable' ? (
         <ConnectionProblem />
       ) : (
@@ -73,6 +75,7 @@ function RootNavigator() {
             <Stack.Screen name="delete-account" options={{ title: 'Delete Account' }} />
             <Stack.Screen name="exercises" options={{ title: 'Exercise Library' }} />
             <Stack.Screen name="exercise-form" options={{ title: 'My Exercise' }} />
+            <Stack.Screen name="reminders" options={{ title: 'Reminders' }} />
             <Stack.Screen name="foods" options={{ title: 'Food Database' }} />
           </Stack.Protected>
           {/* The mailed reset link (M-05) opens it in every state */}
