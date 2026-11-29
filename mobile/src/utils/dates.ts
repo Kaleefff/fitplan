@@ -32,3 +32,9 @@ export function daysBetween(from: string, to: string): number {
   };
   return Math.round((toUtc(to) - toUtc(from)) / 86_400_000);
 }
+
+/** The date `days` after `iso` (negative goes back), both YYYY-MM-DD */
+export function addDays(iso: string, days: number): string {
+  const [year, month, day] = iso.split('-').map(Number);
+  return isoDate(new Date(year, month - 1, day + days));
+}

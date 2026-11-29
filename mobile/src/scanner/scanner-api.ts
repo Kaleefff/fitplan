@@ -21,21 +21,8 @@ export const SLOW_AFTER_MS = 10_000;
 /** The upload gives up after this long without an answer */
 export const UPLOAD_TIMEOUT_MS = 45_000;
 
-export const MEAL_TYPE_OPTIONS: { value: MealType; label: string }[] = [
-  { value: 'breakfast', label: 'Breakfast' },
-  { value: 'lunch', label: 'Lunch' },
-  { value: 'dinner', label: 'Dinner' },
-  { value: 'snack', label: 'Snack' },
-];
-
-/** A first guess from the time of day; the user can change it before the upload */
-export function defaultMealType(now: Date = new Date()): MealType {
-  const minutes = now.getHours() * 60 + now.getMinutes();
-  if (minutes < 10 * 60 + 30) return 'breakfast';
-  if (minutes < 15 * 60) return 'lunch';
-  if (minutes < 17 * 60 + 30) return 'snack';
-  return 'dinner';
-}
+// Shared with the food log (M-14)
+export { defaultMealType, MEAL_TYPE_OPTIONS } from '@/nutrition/nutrition-api';
 
 /** A photo picked with the camera or the gallery */
 export type Photo = { uri: string; mimeType: string; fileName: string; fileSize: number | null };

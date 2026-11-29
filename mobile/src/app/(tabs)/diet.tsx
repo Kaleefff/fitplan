@@ -26,6 +26,17 @@ const NEW_FORM: DietForm = { meals_per_day: null, diet_type: 'omnivore', dietary
 const openExcludedFoods = (foodId?: number) =>
   router.push(foodId ? { pathname: '/excluded-foods', params: { add: String(foodId) } } : '/excluded-foods');
 
+/** The day's meals and totals (M-14); shown with and without a diet plan */
+function FoodLogCard() {
+  return (
+    <Card>
+      <AppText variant="title">Food log</AppText>
+      <AppText color="textMuted">Log what you ate and see the day&apos;s totals against your targets.</AppText>
+      <Button title="Open food log" variant="secondary" onPress={() => router.push('/food-log')} />
+    </Card>
+  );
+}
+
 const settingsOf = (plan: DietPlan): DietForm => ({
   meals_per_day: plan.meals_per_day,
   diet_type: plan.diet_type,
@@ -88,6 +99,7 @@ export default function DietScreen() {
             </AppText>
           </Card>
         ) : null}
+        {!active && !draft ? <FoodLogCard /> : null}
         <DietFormView
           initial={formFrom ?? NEW_FORM}
           onGenerated={(plan) => {
@@ -172,6 +184,7 @@ export default function DietScreen() {
         <Button title="Excluded foods" variant="ghost" onPress={() => openExcludedFoods()} />
       </Card>
 
+      <FoodLogCard />
       <DietPlanView
         key={plan.id}
         plan={plan}

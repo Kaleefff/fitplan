@@ -9,10 +9,10 @@ import { Button } from '@/components/button';
 import { Card } from '@/components/card';
 import { Dialog } from '@/components/dialog';
 import { FormMessage } from '@/components/form-message';
-import { OptionGroup } from '@/components/option-group';
 import { TextField } from '@/components/text-field';
 import type { FoodItem } from '@/diet/diet-api';
 import { useAppTheme } from '@/hooks/use-app-theme';
+import { HungerFields, type Hunger } from '@/nutrition/hunger-fields';
 import { minTouchSize } from '@/theme/tokens';
 import { FoodPicker } from '@/scanner/food-picker';
 import { allergyItems, checkGrams, itemFlags, itemName, parseGrams } from '@/scanner/review-form';
@@ -31,8 +31,6 @@ import {
   type Recognition,
   type RecognisedItem,
 } from '@/scanner/scanner-api';
-
-const HUNGER_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((value) => ({ value, label: String(value) }));
 
 const FLAG_TEXT = {
   pick: { icon: 'help-circle-outline', text: 'Pick a food', color: 'warning' },
@@ -169,8 +167,7 @@ export function Review({ recognition, photoUri, onChange, onSaved, onDiscarded, 
   const [editing, setEditing] = useState<Editing>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  const [hungerBefore, setHungerBefore] = useState<number | null>(null);
-  const [hungerAfter, setHungerAfter] = useState<number | null>(null);
+  const [hunger, setHunger] = useState<Hunger>({ before: null, after: null });
 
   const totals = recognition.totals;
   const allergies = allergyItems(recognition);
@@ -220,8 +217,8 @@ export function Review({ recognition, photoUri, onChange, onSaved, onDiscarded, 
     run(
       () =>
         confirmRecognition(recognition.id, {
-          hunger_level_before: hungerBefore,
-          hunger_level_after: hungerAfter,
+          hunger_level_before: hunger.before,
+          hunger_level_after: hunger.after,
         }),
       onSaved,
     );
@@ -288,21 +285,7 @@ export function Review({ recognition, photoUri, onChange, onSaved, onDiscarded, 
 
       <Card style={{ gap: spacing.md }}>
         <AppText variant="title">Hunger (optional)</AppText>
-        <OptionGroup
-          label="Before the meal"
-          options={HUNGER_OPTIONS}
-          value={hungerBefore}
-          onChange={(value) => setHungerBefore(value === hungerBefore ? null : value)}
-        />
-        <OptionGroup
-          label="After the meal"
-          options={HUNGER_OPTIONS}
-          value={hungerAfter}
-          onChange={(value) => setHungerAfter(value === hungerAfter ? null : value)}
-        />
-        <AppText variant="caption" color="textMuted">
-          1 = not hungry at all, 10 = very hungry.
-        </AppText>
+        <HungerFields value={hunger} onChange={setHunger} />
       </Card>
 
       <FormMessage message={message} />
