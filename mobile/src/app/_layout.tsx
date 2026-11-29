@@ -68,6 +68,9 @@ function RootNavigator() {
             <Stack.Screen name="body-metrics" options={{ title: 'Body Metrics' }} />
             <Stack.Screen name="reports" options={{ title: 'Reports' }} />
             <Stack.Screen name="report/[id]" options={{ title: 'Report' }} />
+            <Stack.Screen name="change-email" options={{ title: 'Change Email' }} />
+            <Stack.Screen name="change-password" options={{ title: 'Change Password' }} />
+            <Stack.Screen name="delete-account" options={{ title: 'Delete Account' }} />
           </Stack.Protected>
           {/* The mailed reset link (M-05) opens it in every state */}
           <Stack.Screen name="reset-password" options={{ title: 'New Password' }} />
