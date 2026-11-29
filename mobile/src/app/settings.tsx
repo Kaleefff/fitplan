@@ -8,7 +8,7 @@ import { Card } from '@/components/card';
 import { Screen } from '@/components/screen';
 import { ThemeSwitch } from '@/components/theme-switch';
 
-// Opened from the gear in the header; account and reminders are added in later tasks
+// Settings (M-08, FR-U4–U6): profile, appearance, account; opened from the gear in the header
 export default function SettingsScreen() {
   const { user, signOut } = useSession();
   const [signingOut, setSigningOut] = useState(false);
@@ -39,7 +39,15 @@ export default function SettingsScreen() {
             {user.name} {user.surname} · {user.email}
           </AppText>
         ) : null}
+        <Button title="Change email" variant="secondary" onPress={() => router.push('/change-email')} />
+        <Button title="Change password" variant="secondary" onPress={() => router.push('/change-password')} />
         <Button title="Sign out" variant="secondary" onPress={handleSignOut} loading={signingOut} />
+      </Card>
+
+      <Card>
+        <AppText variant="title">Delete account</AppText>
+        <AppText color="textMuted">Removes your account and all your data for good.</AppText>
+        <Button title="Delete account" variant="danger" onPress={() => router.push('/delete-account')} />
       </Card>
     </Screen>
   );
