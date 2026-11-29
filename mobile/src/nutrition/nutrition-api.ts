@@ -1,5 +1,5 @@
 import { api, unwrap } from '@/api/client';
-import { type ApiError, userMessage } from '@/api/errors';
+import { ApiError, userMessage } from '@/api/errors';
 import type { components } from '@/api/schema';
 import { dayIndexOn, type DietPlan, type Meal } from '@/diet/diet-api';
 
@@ -92,4 +92,48 @@ export function logErrorMessage(error: ApiError): string {
     return 'One of the foods is no longer in the database. Remove it and pick another one.';
   }
   return userMessage(error);
+}
+
+export type SuggestionList = Schemas['SuggestionList'];
+export type Suggestion = Schemas['Suggestion'];
+
+/** Foods and planned meals for the rest of today (FR-N5); null without an active diet plan (404) */
+export async function getSuggestions(): Promise<SuggestionList | null> {
+  try {
+    return await unwrap(api.GET('/nutrition/suggestions'));
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) {
+      return null;
+    }
+    throw error;
+  }
+}
+
+/** A stable key of a suggestion, to remember its client_uuid between retries */
+export const suggestionKey = (suggestion: Suggestion) =>
+  suggestion.kind === 'planned_meal'
+    ? `meal-${suggestion.meal_id}`
+    : `food-${suggestion.food_item_id}-${suggestion.grams}`;
+
+/**
+ * The log of a suggestion for today: a food at its suggested grams logged as the meal of
+ * this time of day, or the planned meal as it is in the plan (null when it is no longer there).
+ */
+export function logOfSuggestion(
+  suggestion: Suggestion,
+  plan: DietPlan | null,
+  now: Date = new Date(),
+): Pick<NutritionLogInput, 'meal_type' | 'planned_meal_id' | 'items'> | null {
+  if (suggestion.kind === 'planned_meal') {
+    const meal = plan?.meals.find((m) => m.id === suggestion.meal_id);
+    return meal ? logOfPlannedMeal(meal) : null;
+  }
+  if (suggestion.food_item_id == null) {
+    return null;
+  }
+  return {
+    meal_type: defaultMealType(now),
+    planned_meal_id: null,
+    items: [{ food_item_id: suggestion.food_item_id, grams: suggestion.grams }],
+  };
 }
