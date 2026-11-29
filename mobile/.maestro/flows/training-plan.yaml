@@ -1,0 +1,16 @@
+# Plan generation (FR-P1, FR-P3, FR-P7): generate a 3-day plan and accept it.
+# Runs after registration-profile, signed in with that account.
+appId: pl.pollub.fitplan
+name: training-plan
+---
+- launchApp
+- tapOn: "Training"
+- assertVisible: "Create your training plan"
+- tapOn: "Generate plan"
+- extendedWaitUntil:
+    visible: "Accept plan"
+    timeout: 10000
+- tapOn: "Accept plan"
+- assertVisible:
+    text: "Your plan has started.*"
+- assertVisible: "Start this workout"

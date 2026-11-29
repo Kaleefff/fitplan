@@ -56,6 +56,8 @@
     "lint": "expo lint",
     "typecheck": "tsc --noEmit && tsc --noEmit -p mock",
     "test": "jest",
+    "test:coverage": "jest --coverage --coverageDirectory=coverage",
+    "e2e": "maestro test .maestro",
     "api:generate": "openapi-typescript ../docs/api/openapi.yaml -o src/api/schema.d.ts",
     "api:check": "openapi-typescript ../docs/api/openapi.yaml -o src/api/schema.d.ts && git diff --exit-code -- src/api/schema.d.ts",
     "mock": "node --experimental-strip-types mock/server.ts"

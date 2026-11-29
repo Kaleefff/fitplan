@@ -1,0 +1,38 @@
+# Analytics (FR-R1–R5): a demo account with history (backend: python -m app.db.demo_seed) shows
+# the tiles, the goal prediction and the charts, then a report of last week.
+appId: pl.pollub.fitplan
+name: analytics
+env:
+  DEMO_EMAIL: demo-loss@example.com
+  DEMO_PASSWORD: demo12345
+---
+- launchApp:
+    clearState: true
+- tapOn: "Email"
+- inputText: ${DEMO_EMAIL}
+- tapOn: "Password"
+- inputText: ${DEMO_PASSWORD}
+- hideKeyboard
+- tapOn: "Sign in"
+- extendedWaitUntil:
+    visible:
+      text: "Welcome back.*"
+    timeout: 10000
+- tapOn: "Stats"
+- tapOn: "Month"
+- assertVisible:
+    text: "Weight change: .*"
+- assertVisible: "Goal prediction"
+- scrollUntilVisible:
+    element: "Tonnage"
+    direction: DOWN
+- scrollUntilVisible:
+    element: "Reports"
+    direction: UP
+- tapOn: "Reports"
+- tapOn: "Generate report"
+- extendedWaitUntil:
+    visible: "Weekly report"
+    timeout: 10000
+- assertVisible:
+    text: "Workout plan done: .*"

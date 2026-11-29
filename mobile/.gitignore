@@ -21,6 +21,10 @@ expo-env.d.ts
 # Metro
 .metro-health-check*
 
+# Jest coverage report and the local photo of the meal-scan flow
+coverage/
+.maestro/media/
+
 # debug
 npm-debug.*
 yarn-debug.*

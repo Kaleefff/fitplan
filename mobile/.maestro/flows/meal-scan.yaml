@@ -1,0 +1,30 @@
+# Meal scan (FR-N1–N4): a photo from the gallery is analysed, a product is checked and the meal
+# is saved. Needs ai-service with a GEMINI_API_KEY. The photo picker is the system's, so the tap
+# on the photo uses the first image of the picker (Android 13+ photo picker).
+appId: pl.pollub.fitplan
+name: meal-scan
+---
+- addMedia:
+    - "../media/meal.jpg"
+- launchApp
+- tapOn: "Scan"
+- tapOn: "Lunch"
+- tapOn: "Choose from gallery"
+- tapOn:
+    id: "com.google.android.providers.media.module:id/icon_thumbnail"
+    index: 0
+- extendedWaitUntil:
+    visible: "Save meal"
+    timeout: 15000
+- tapOn:
+    text: ".* grams.*"
+    index: 0
+- tapOn: "Grams"
+- eraseText
+- inputText: "120"
+- tapOn: "Save grams"
+- scrollUntilVisible:
+    element: "Save meal"
+    direction: DOWN
+- tapOn: "Save meal"
+- assertVisible: "Meal saved"
