@@ -124,6 +124,7 @@ export default function ExerciseLibraryScreen() {
         <SelectField label="Muscle group" options={groupOptions} value={muscleGroupId} onChange={setMuscleGroupId} />
       ) : null}
       <OptionGroup label="Difficulty" options={DIFFICULTY_OPTIONS} value={difficulty} onChange={setDifficulty} />
+      {list.status === 'loading' && list.items.length > 0 ? <ActivityIndicator accessibilityLabel="Searching" /> : null}
       {list.status === 'ready' ? (
         <AppText variant="caption" color="textMuted" accessibilityLiveRegion="polite">
           {countText(list.total, 'exercise', 'exercises')}

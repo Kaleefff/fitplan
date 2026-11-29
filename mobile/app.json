@@ -42,6 +42,16 @@
           "photosPermission": "FitPlan Pro uses the photos you choose to recognise your meals.",
           "cameraPermission": "FitPlan Pro uses the camera to photograph your meals for recognition."
         }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "enableMinifyInReleaseBuilds": true,
+            "enableShrinkResourcesInReleaseBuilds": true,
+            "useDayNightTheme": true
+          }
+        }
       ]
     ],
     "experiments": {

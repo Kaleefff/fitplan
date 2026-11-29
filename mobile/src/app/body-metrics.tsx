@@ -41,6 +41,9 @@ async function fetchHistory(): Promise<Load> {
 
 type Errors = Partial<Record<keyof BodyForm, string>>;
 
+/** Rows of the history shown at first; years of daily weigh-ins stay quick to open (M-21) */
+const HISTORY_ROWS = 30;
+
 function EntryRow({ entry, onChange, onDelete }: { entry: BodyMetrics; onChange: () => void; onDelete: () => void }) {
   const { colors, spacing } = useAppTheme();
   const more = measurementsText(entry);
@@ -87,6 +90,7 @@ export default function BodyMetricsScreen() {
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState<BodyMetrics | null>(null);
   const [message, setMessage] = useState<{ text: string; tone: 'info' | 'error' } | null>(null);
+  const [allHistory, setAllHistory] = useState(false);
 
   useEffect(() => {
     let current = true;
@@ -288,9 +292,16 @@ export default function BodyMetricsScreen() {
           {entries.length === 0 ? (
             <AppText color="textMuted">No measurements yet. Add your weight above.</AppText>
           ) : null}
-          {entries.map((entry) => (
+          {(allHistory ? entries : entries.slice(0, HISTORY_ROWS)).map((entry) => (
             <EntryRow key={entry.id} entry={entry} onChange={() => change(entry)} onDelete={() => setDeleting(entry)} />
           ))}
+          {!allHistory && entries.length > HISTORY_ROWS ? (
+            <Button
+              title={`Show all ${entries.length} measurements`}
+              variant="secondary"
+              onPress={() => setAllHistory(true)}
+            />
+          ) : null}
         </Card>
       ) : null}
 

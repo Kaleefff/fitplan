@@ -153,6 +153,18 @@ describe('BodyMetricsScreen (M-17)', () => {
     expect(await screen.findByText('The date is in the future.')).toBeOnTheScreen();
   });
 
+  it('shows the newest 30 measurements first, all on request (M-21)', async () => {
+    const days = Array.from({ length: 40 }, (_, i) =>
+      entry(100 - i, `2026-10-${String((i % 28) + 1).padStart(2, '0')}`, 80),
+    );
+    mockList.mockResolvedValue(days);
+    await renderWithTheme(<BodyMetricsScreen />);
+
+    await fireEvent.press(await screen.findByRole('button', { name: 'Show all 40 measurements' }));
+
+    expect(screen.getAllByRole('button', { name: /^Delete the measurement of/ })).toHaveLength(40);
+  });
+
   it('invites the first measurement', async () => {
     mockList.mockResolvedValue([]);
     await renderWithTheme(<BodyMetricsScreen />);

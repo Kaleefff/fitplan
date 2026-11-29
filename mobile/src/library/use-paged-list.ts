@@ -7,6 +7,7 @@ export type Page<T> = { items: T[]; total: number };
 
 export type PagedList<T> = {
   status: 'loading' | 'error' | 'ready';
+  /** While a new query loads, the rows of the previous one */
   items: T[];
   total: number;
   message: string | null;
@@ -92,7 +93,9 @@ export function usePagedList<T extends { id: number }>(
   }, []);
 
   if (result === null || result.key !== key) {
-    return { status: 'loading', items: [], total: 0, message: null, loadingMore: false, loadMore, retry };
+    // The rows of the last query stay on screen until the new ones arrive, so typing does not blank the list
+    const stale = result !== null && 'items' in result ? result.items : [];
+    return { status: 'loading', items: stale, total: 0, message: null, loadingMore: false, loadMore, retry };
   }
   if ('error' in result) {
     return { status: 'error', items: [], total: 0, message: result.error, loadingMore: false, loadMore, retry };
