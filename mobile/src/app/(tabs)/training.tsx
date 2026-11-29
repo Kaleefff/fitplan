@@ -98,8 +98,8 @@ export default function TrainingScreen() {
           <Card>
             <AppText variant="title">Create your training plan</AppText>
             <AppText color="textMuted">
-              Choose the days you can train. Your goal, experience and equipment come from your profile. You review
-              the plan before it starts.
+              Choose the days you can train. Your goal, experience and equipment come from your profile. You review the
+              plan before it starts.
             </AppText>
           </Card>
         ) : null}
@@ -115,6 +115,7 @@ export default function TrainingScreen() {
           }}
           onCancel={active || draft ? () => setFormDays(null) : undefined}
         />
+        <Button title="Exercise library" variant="ghost" onPress={() => router.push('/exercises')} />
       </Screen>
     );
   }
@@ -254,6 +255,7 @@ export default function TrainingScreen() {
               )
         }
       />
+      <Button title="Exercise library" variant="ghost" onPress={() => router.push('/exercises')} />
     </Screen>
   );
 }
