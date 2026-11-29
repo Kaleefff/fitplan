@@ -27,6 +27,12 @@ export default function SettingsScreen() {
       </Card>
 
       <Card>
+        <AppText variant="title">Reminders</AppText>
+        <AppText color="textMuted">Notifications for your training days and meal times.</AppText>
+        <Button title="Reminders" variant="secondary" onPress={() => router.push('/reminders')} />
+      </Card>
+
+      <Card>
         <AppText variant="title">Appearance</AppText>
         <AppText color="textMuted">System follows the dark mode setting of your phone.</AppText>
         <ThemeSwitch />
