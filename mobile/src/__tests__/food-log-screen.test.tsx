@@ -18,11 +18,21 @@ jest.mock('expo-router', () => ({
 
 const mockSummary = jest.fn();
 const mockDelete = jest.fn();
+const mockSuggestions = jest.fn();
+const mockCreate = jest.fn();
+const mockActivePlan = jest.fn();
 jest.mock('@/nutrition/nutrition-api', () => ({
   ...jest.requireActual('@/nutrition/nutrition-api'),
   getDailySummary: (...args: unknown[]) => mockSummary(...args),
   deleteNutritionLog: (...args: unknown[]) => mockDelete(...args),
+  getSuggestions: () => mockSuggestions(),
+  createNutritionLog: (...args: unknown[]) => mockCreate(...args),
 }));
+jest.mock('@/diet/diet-api', () => ({
+  ...jest.requireActual('@/diet/diet-api'),
+  getActiveDietPlan: () => mockActivePlan(),
+}));
+jest.mock('expo-crypto', () => ({ randomUUID: () => '9a4e28ba-2fa1-11d2-883f-0016d3cca427' }));
 
 const today = isoDate();
 
@@ -58,7 +68,10 @@ const summary = (extra: Partial<DailySummary> = {}): DailySummary => ({
 });
 
 describe('FoodLogScreen (M-14)', () => {
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockSuggestions.mockResolvedValue(null);
+  });
 
   it("shows the day's totals against the targets and its meals", async () => {
     mockSummary.mockResolvedValue(summary());
@@ -122,5 +135,95 @@ describe('FoodLogScreen (M-14)', () => {
 
     await fireEvent.press(await screen.findByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('Oats 80 g · Milk 250 g')).toBeOnTheScreen();
+  });
+});
+
+const suggestions = {
+  status: 'ok' as const,
+  remaining: { kcal: 1887.6, protein: 89.75, fat: 58, carbs: 230 },
+  suggestions: [
+    {
+      kind: 'planned_meal' as const,
+      meal_id: 12,
+      food_item_id: null,
+      name: 'Lunch from your plan',
+      grams: 430,
+      nutrition: { kcal: 820, protein: 50, fat: 20, carbs: 100 },
+    },
+    {
+      kind: 'food' as const,
+      food_item_id: 9,
+      meal_id: null,
+      name: 'Greek yogurt',
+      grams: 200,
+      nutrition: { kcal: 194, protein: 20, fat: 10, carbs: 7.2 },
+    },
+  ],
+};
+
+describe('FoodLogScreen suggestions (M-16)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    // A new object per answer, as from the network
+    mockSummary.mockImplementation(() => Promise.resolve(summary()));
+  });
+
+  it('adds a suggested food with one tap and loads the suggestions again', async () => {
+    mockSuggestions.mockResolvedValueOnce(suggestions).mockResolvedValue({ ...suggestions, suggestions: [] });
+    mockCreate.mockResolvedValue({ id: 8 });
+    await renderWithTheme(<FoodLogScreen />);
+
+    expect(await screen.findByText(/^1888 kcal left today\./)).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: 'Add Greek yogurt, 200 g, 194 kcal' }));
+
+    expect(mockCreate).toHaveBeenCalledWith({
+      client_uuid: '9a4e28ba-2fa1-11d2-883f-0016d3cca427',
+      log_date: today,
+      meal_type: expect.any(String),
+      planned_meal_id: null,
+      hunger_level_before: null,
+      hunger_level_after: null,
+      items: [{ food_item_id: 9, grams: 200 }],
+    });
+    expect(await screen.findByText("Greek yogurt was added to today's log.")).toBeOnTheScreen();
+    // The new summary loads the suggestions again
+    expect(await screen.findByText('No food fits what is left today.')).toBeOnTheScreen();
+    expect(mockSummary).toHaveBeenCalledTimes(2);
+    expect(mockSuggestions).toHaveBeenCalledTimes(2);
+  });
+
+  it('logs a suggested planned meal with its foods and its link to the plan', async () => {
+    mockSuggestions.mockResolvedValue(suggestions);
+    mockActivePlan.mockResolvedValue({
+      meals: [{ id: 12, meal_type: 'lunch', items: [{ food_item_id: 3, name: 'Chicken', grams: 180 }] }],
+    });
+    mockCreate.mockResolvedValue({ id: 9 });
+    await renderWithTheme(<FoodLogScreen />);
+
+    await fireEvent.press(await screen.findByRole('button', { name: /^Add Lunch from your plan/ }));
+
+    expect(mockCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ meal_type: 'lunch', planned_meal_id: 12, items: [{ food_item_id: 3, grams: 180 }] }),
+    );
+  });
+
+  it('says when the calorie target is reached', async () => {
+    mockSuggestions.mockResolvedValue({ ...suggestions, status: 'target_reached', suggestions: [] });
+    await renderWithTheme(<FoodLogScreen />);
+
+    expect(
+      await screen.findByText("You have reached today's calorie target. Nothing more to suggest."),
+    ).toBeOnTheScreen();
+  });
+
+  it('shows no suggestions for an earlier day', async () => {
+    mockSuggestions.mockResolvedValue(suggestions);
+    await renderWithTheme(<FoodLogScreen />);
+    await screen.findByText('Suggestions for today');
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Previous day' }));
+
+    expect(await screen.findByText('Yesterday')).toBeOnTheScreen();
+    expect(screen.queryByText('Suggestions for today')).not.toBeOnTheScreen();
   });
 });

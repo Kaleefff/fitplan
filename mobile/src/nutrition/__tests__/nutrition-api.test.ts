@@ -5,10 +5,13 @@ import {
   logErrorMessage,
   loggedMealIds,
   logOfPlannedMeal,
+  logOfSuggestion,
   plannedMealsOn,
   share,
+  suggestionKey,
   type DailySummary,
   type NutritionLog,
+  type Suggestion,
 } from '@/nutrition/nutrition-api';
 
 const meal = (id: number, day: number, order: number): DietPlan['meals'][number] => ({
@@ -115,5 +118,36 @@ describe('meal form', () => {
     const items = addFood(addFood([], food(1, 100), 150), food(2, 200), 50);
     expect(estimateKcal(items)).toBe(250);
     expect(estimateKcal([...items, ...itemsOfMeal(meal(3, 2, 2))])).toBeNull();
+  });
+});
+
+describe('suggestions (M-16)', () => {
+  const food: Suggestion = {
+    kind: 'food',
+    food_item_id: 9,
+    meal_id: null,
+    name: 'Greek yogurt',
+    grams: 200,
+    nutrition: { kcal: 194, protein: 20, fat: 10, carbs: 7.2 },
+  };
+  const planned: Suggestion = { ...food, kind: 'planned_meal', food_item_id: null, meal_id: 3, name: 'Lunch' };
+
+  it('logs a food at its grams as the meal of this time of day', () => {
+    expect(logOfSuggestion(food, null, new Date(2026, 10, 18, 16, 0))).toEqual({
+      meal_type: 'snack',
+      planned_meal_id: null,
+      items: [{ food_item_id: 9, grams: 200 }],
+    });
+  });
+
+  it('logs a planned meal as it is in the plan, or nothing when it is gone', () => {
+    expect(logOfSuggestion(planned, plan('2026-11-16'))).toEqual(logOfPlannedMeal(meal(3, 2, 2)));
+    expect(logOfSuggestion({ ...planned, meal_id: 99 }, plan('2026-11-16'))).toBeNull();
+    expect(logOfSuggestion(planned, null)).toBeNull();
+  });
+
+  it('keys a suggestion by what it adds', () => {
+    expect(suggestionKey(food)).toBe('food-9-200');
+    expect(suggestionKey(planned)).toBe('meal-3');
   });
 });

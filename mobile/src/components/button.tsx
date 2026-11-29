@@ -15,6 +15,8 @@ type ButtonProps = {
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
   testID?: string;
+  /** Read by screen readers instead of the title, when the title alone is not clear ("Add" of which food) */
+  accessibilityLabel?: string;
 };
 
 export function Button({
@@ -25,6 +27,7 @@ export function Button({
   disabled = false,
   style,
   testID,
+  accessibilityLabel,
 }: ButtonProps) {
   const { colors, radius, spacing } = useAppTheme();
   const inactive = disabled || loading;
@@ -40,6 +43,7 @@ export function Button({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled: inactive, busy: loading }}
       disabled={inactive}
       onPress={onPress}

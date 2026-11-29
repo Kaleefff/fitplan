@@ -12,6 +12,7 @@ import { FormMessage } from '@/components/form-message';
 import { Screen } from '@/components/screen';
 import { useAppTheme } from '@/hooks/use-app-theme';
 import { MacroBar } from '@/nutrition/macro-bar';
+import { SuggestionsCard } from '@/nutrition/suggestions-card';
 import {
   deleteNutritionLog,
   getDailySummary,
@@ -171,6 +172,15 @@ export default function FoodLogScreen() {
       ) : null}
 
       {load.status === 'ready' ? <DayTotals summary={load.summary} /> : null}
+      {load.status === 'ready' && date === today ? (
+        <SuggestionsCard
+          summary={load.summary}
+          onLogged={(name) => {
+            setMessage(`${name} was added to today's log.`);
+            fetchDay(date);
+          }}
+        />
+      ) : null}
 
       {load.status === 'ready' && load.summary.logs.length === 0 ? (
         <AppText color="textMuted">No meals logged on this day yet.</AppText>
