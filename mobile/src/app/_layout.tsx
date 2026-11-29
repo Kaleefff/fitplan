@@ -69,6 +69,8 @@ function RootNavigator() {
             <Stack.Screen name="reports" options={{ title: 'Reports' }} />
             <Stack.Screen name="report/[id]" options={{ title: 'Report' }} />
           </Stack.Protected>
+          {/* The mailed reset link (M-05) opens it in every state */}
+          <Stack.Screen name="reset-password" options={{ title: 'New Password' }} />
         </Stack>
       )}
     </ThemeProvider>
