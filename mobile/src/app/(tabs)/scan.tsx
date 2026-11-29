@@ -1,6 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
+import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
@@ -193,6 +194,7 @@ export default function ScanScreen() {
           <AppText color="textMuted">It counts towards today&apos;s totals.</AppText>
         </Card>
         <Button title="Scan another meal" onPress={() => setStep({ kind: 'start' })} />
+        <Button title="Open food log" variant="secondary" onPress={() => router.push('/food-log')} />
       </Screen>
     );
   }

@@ -63,6 +63,8 @@ function RootNavigator() {
             <Stack.Screen name="edit-profile" options={{ title: 'Edit Profile' }} />
             <Stack.Screen name="workout" options={{ title: 'Workout' }} />
             <Stack.Screen name="excluded-foods" options={{ title: 'Excluded Foods' }} />
+            <Stack.Screen name="food-log" options={{ title: 'Food Log' }} />
+            <Stack.Screen name="log-meal" options={{ title: 'Log a Meal' }} />
           </Stack.Protected>
         </Stack>
       )}

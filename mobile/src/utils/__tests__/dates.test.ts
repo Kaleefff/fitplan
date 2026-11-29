@@ -1,4 +1,4 @@
-import { daysBetween, formatDate, formatDayAndDate, isoDate } from '@/utils/dates';
+import { addDays, daysBetween, formatDate, formatDayAndDate, isoDate } from '@/utils/dates';
 
 describe('dates', () => {
   it('formats contract dates for people', () => {
@@ -14,5 +14,11 @@ describe('dates', () => {
   it('counts whole days across a month and a time change', () => {
     expect(daysBetween('2026-10-20', '2026-11-02')).toBe(13);
     expect(daysBetween('2026-11-10', '2026-11-10')).toBe(0);
+  });
+
+  it('moves by whole days across months, years and a time change', () => {
+    expect(addDays('2026-10-31', 1)).toBe('2026-11-01');
+    expect(addDays('2026-01-01', -1)).toBe('2025-12-31');
+    expect(addDays('2026-10-25', 1)).toBe('2026-10-26');
   });
 });
