@@ -1,7 +1,9 @@
+import { router } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
 import { useSession } from '@/auth/session';
 import { AppText } from '@/components/app-text';
+import { Button } from '@/components/button';
 import { DailyTargetCard } from '@/components/daily-target-card';
 import { MetricTile } from '@/components/metric-tile';
 import { QuickActionTile } from '@/components/quick-action-tile';
@@ -51,6 +53,15 @@ export default function HomeScreen() {
       ) : null}
 
       <DailyTargetCard state={targets} onRetry={retry} />
+      <View style={[styles.grid, { gap: spacing.md }]}>
+        <Button title="Log a meal" variant="secondary" onPress={() => router.push('/food-log')} style={styles.half} />
+        <Button
+          title="Log weight"
+          variant="secondary"
+          onPress={() => router.push('/body-metrics')}
+          style={styles.half}
+        />
+      </View>
 
       <AppText variant="title">Quick Actions</AppText>
       <View style={[styles.grid, { gap: spacing.md }]}>
@@ -64,4 +75,5 @@ export default function HomeScreen() {
 
 const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
+  half: { flexGrow: 1, flexBasis: 140 },
 });
