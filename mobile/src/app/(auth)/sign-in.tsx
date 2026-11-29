@@ -88,6 +88,7 @@ export default function SignInScreen() {
         />
 
         <Button title="Sign in" onPress={submit} loading={busy} />
+        <Button title="Forgot password?" variant="ghost" onPress={() => router.push('/forgot-password')} />
         <Button title="Create an account" variant="ghost" onPress={() => router.replace('/sign-up')} />
       </Screen>
     </SafeAreaView>
