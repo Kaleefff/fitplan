@@ -12,18 +12,14 @@ type ModuleIconProps = {
 };
 
 export function ModuleIcon({ icon, color, size = 48 }: ModuleIconProps) {
-  const { colors, radius, scheme } = useAppTheme();
+  const { colors, radius } = useAppTheme();
   return (
-    <View
-      style={[
-        styles.box,
-        { width: size, height: size, borderRadius: radius.md, backgroundColor: colors[color] },
-      ]}>
+    <View style={[styles.box, { width: size, height: size, borderRadius: radius.md, backgroundColor: colors[color] }]}>
       <Ionicons
         name={icon}
         size={size * 0.5}
         // Dark mode uses light hues, so the icon is dark there for contrast
-        color={scheme === 'dark' ? colors.background : '#FFFFFF'}
+        color={colors.onPrimary}
       />
     </View>
   );
