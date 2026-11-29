@@ -45,6 +45,33 @@ npx expo start         # scan the QR code with Expo Go, or press a for the emula
 
 Run lint, typecheck and tests before every commit.
 
+## Performance (M-21)
+
+Targets (NFR-PERF, NFR-COMP): an interaction answers within 300 ms on the reference device, and
+the release build installs in about 200 MB or less on Android 10+.
+
+What keeps the app within them:
+
+- Hermes and the React Compiler (`app.json` experiments) memoise components without hand-written
+  `useMemo`; the JavaScript bundle of a release export is 3.4 MB
+  (`npx expo export --platform android`).
+- Release builds run R8 and drop unused resources (`expo-build-properties` in `app.json`); the
+  unused template modules `@expo/ui`, `expo-symbols`, `expo-device` and `expo-web-browser` were
+  removed, so they add no native code.
+- Long lists (exercise library, food database) are `FlatList`s loading 20 rows per page with
+  memoised rows and a small render window; searches wait 300 ms after the last key and keep the
+  previous rows on screen. The body measurement history shows the newest 30 rows first.
+- Every press gives feedback at once (pressed state, a spinner on the button) while a request runs.
+
+How to measure on a device:
+
+1. Release build: `npx expo run:android --variant release` (or an EAS build). The APK is in
+   `android/app/build/outputs/apk/release/`; the installed size is under Settings → Apps →
+   FitPlan Pro → Storage.
+2. Interactions: open the Perf Monitor of the dev menu, or record with
+   `adb shell dumpsys gfxinfo pl.pollub.fitplan reset`, use the screen, then
+   `adb shell dumpsys gfxinfo pl.pollub.fitplan` (janky frames and frame times).
+
 ## Layout
 
 | Path | Contents |

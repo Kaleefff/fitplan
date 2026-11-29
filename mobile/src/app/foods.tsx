@@ -143,6 +143,7 @@ export default function FoodDatabaseScreen() {
       {categories && categories.length > 0 ? (
         <SelectField label="Category" options={categoryOptions} value={categoryId} onChange={setCategoryId} />
       ) : null}
+      {list.status === 'loading' && list.items.length > 0 ? <ActivityIndicator accessibilityLabel="Searching" /> : null}
       {list.status === 'ready' ? (
         <AppText variant="caption" color="textMuted" accessibilityLiveRegion="polite">
           {countText(list.total, 'food', 'foods')}
