@@ -1,4 +1,5 @@
 import { fireEvent, screen } from '@testing-library/react-native';
+import { useEffect } from 'react';
 
 import { ApiError } from '@/api/errors';
 import ExerciseScreen from '@/app/exercise/[id]';
@@ -6,9 +7,18 @@ import type { Exercise } from '@/exercises/exercise-api';
 import { renderWithTheme } from '@/test-utils';
 
 let mockParams: { id?: string } = {};
+const mockUseEffect = useEffect;
+const mockBack = jest.fn();
+const mockPush = jest.fn();
 jest.mock('expo-router', () => ({
-  router: { back: jest.fn() },
+  router: { back: () => mockBack(), push: (...args: unknown[]) => mockPush(...args) },
   useLocalSearchParams: () => mockParams,
+  useFocusEffect: (effect: () => void) => mockUseEffect(effect, []),
+}));
+const mockDelete = jest.fn();
+jest.mock('@/exercises/custom-exercise', () => ({
+  ...jest.requireActual('@/exercises/custom-exercise'),
+  deleteCustomExercise: (...args: unknown[]) => mockDelete(...args),
 }));
 
 const mockGetExercise = jest.fn();
@@ -75,5 +85,59 @@ describe('ExerciseScreen', () => {
     await fireEvent.press(await screen.findByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('Barbell back squat')).toBeOnTheScreen();
     expect(mockGetExercise).toHaveBeenCalledTimes(2);
+  });
+});
+describe('ExerciseScreen with an own exercise (M-24, FR-P10)', () => {
+  const own: Exercise = { ...squat, id: 9, name: 'Band rotation', is_custom: true, instruction: '' };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockParams = { id: '9' };
+    mockGetExercise.mockResolvedValue(own);
+  });
+
+  it('shows the badge and opens the form to change it', async () => {
+    await renderWithTheme(<ExerciseScreen />);
+
+    expect(await screen.findByText('My exercise')).toBeOnTheScreen();
+    expect(screen.getByText('No steps written yet.')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: 'Change exercise' }));
+    expect(mockPush).toHaveBeenCalledWith({ pathname: '/exercise-form', params: { id: '9' } });
+  });
+
+  it('deletes it after the confirmation', async () => {
+    mockDelete.mockResolvedValue(undefined);
+    await renderWithTheme(<ExerciseScreen />);
+
+    await fireEvent.press(await screen.findByRole('button', { name: 'Delete exercise' }));
+    expect(screen.getByText('Your own exercise is deleted for good.')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: 'Delete' }));
+
+    expect(mockDelete).toHaveBeenCalledWith(9);
+    expect(mockBack).toHaveBeenCalled();
+  });
+
+  it('explains why an exercise still in use cannot be deleted (409)', async () => {
+    mockDelete.mockRejectedValue(new ApiError(409, 'conflict', 'In use', [{ code: 'in_use', message: 'In use' }]));
+    await renderWithTheme(<ExerciseScreen />);
+
+    await fireEvent.press(await screen.findByRole('button', { name: 'Delete exercise' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Delete' }));
+
+    expect(
+      await screen.findByText(
+        'This exercise is used in a training plan, a logged workout or a personal record, so it cannot be deleted. You can still change it.',
+      ),
+    ).toBeOnTheScreen();
+    expect(mockBack).not.toHaveBeenCalled();
+  });
+
+  it('offers no change or delete for a library exercise', async () => {
+    mockGetExercise.mockResolvedValue(squat);
+    await renderWithTheme(<ExerciseScreen />);
+
+    await screen.findByText('Barbell back squat');
+    expect(screen.queryByRole('button', { name: 'Delete exercise' })).not.toBeOnTheScreen();
+    expect(screen.queryByText('My exercise')).not.toBeOnTheScreen();
   });
 });
