@@ -89,6 +89,22 @@ describe('usePagedList (M-09)', () => {
     expect(fetchPage).toHaveBeenCalledTimes(3);
   });
 
+  it('keeps the rows of the last query on screen while a new one loads (M-21)', async () => {
+    const fetchPage = jest
+      .fn()
+      .mockResolvedValueOnce(page([{ id: 1 }], 1))
+      .mockReturnValue(new Promise(() => undefined));
+    const { result, rerender } = await renderHook(({ key }: { key: string }) => usePagedList(key, fetchPage), {
+      initialProps: { key: 'a' },
+    });
+    await waitFor(() => expect(result.current.status).toBe('ready'));
+
+    await rerender({ key: 'ab' });
+
+    expect(result.current.status).toBe('loading');
+    expect(result.current.items).toEqual([{ id: 1 }]);
+  });
+
   it('shows an error and loads again on retry', async () => {
     const fetchPage = jest
       .fn()
