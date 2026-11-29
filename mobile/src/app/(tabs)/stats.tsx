@@ -189,6 +189,7 @@ function ChartCard({ metric, data }: { metric: ChartMetric; data: Analytics }) {
 
 // Analytics (M-18, FR-R1–R5): metric tiles, compliance, goal prediction and charts for a period
 export default function StatsScreen() {
+  const { spacing } = useAppTheme();
   const [period, setPeriod] = useState<Period>('week');
   const [load, setLoad] = useState<Load>({ status: 'loading' });
 
@@ -216,11 +217,15 @@ export default function StatsScreen() {
 
   return (
     <Screen>
-      <Button
-        title="Body metrics: weight and measurements"
-        variant="secondary"
-        onPress={() => router.push('/body-metrics')}
-      />
+      <View style={[styles.tiles, { gap: spacing.md }]}>
+        <Button
+          title="Body metrics"
+          variant="secondary"
+          onPress={() => router.push('/body-metrics')}
+          style={styles.half}
+        />
+        <Button title="Reports" variant="secondary" onPress={() => router.push('/reports')} style={styles.half} />
+      </View>
       <OptionGroup label="Period" options={PERIOD_OPTIONS} value={period} onChange={choose} />
 
       {load.status === 'loading' ? <ActivityIndicator accessibilityLabel="Loading your analytics" /> : null}
@@ -266,4 +271,5 @@ const styles = StyleSheet.create({
   warning: { flexDirection: 'row', borderWidth: 1, borderRadius: 8 },
   row: { flexDirection: 'row', alignItems: 'center' },
   fill: { flex: 1 },
+  half: { flexGrow: 1, flexBasis: 140 },
 });
