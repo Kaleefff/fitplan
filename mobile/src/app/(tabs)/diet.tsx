@@ -33,6 +33,7 @@ function FoodLogCard() {
       <AppText variant="title">Food log</AppText>
       <AppText color="textMuted">Log what you ate and see the day&apos;s totals against your targets.</AppText>
       <Button title="Open food log" variant="secondary" onPress={() => router.push('/food-log')} />
+      <Button title="Food database" variant="ghost" onPress={() => router.push('/foods')} />
     </Card>
   );
 }
