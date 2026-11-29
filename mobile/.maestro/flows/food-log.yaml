@@ -1,0 +1,35 @@
+# Nutrition logging and suggestions (FR-A3, FR-N5): accept a diet plan, log a planned meal with
+# hunger levels, then add a suggestion with one tap; the totals follow each entry.
+appId: pl.pollub.fitplan
+name: food-log
+---
+- launchApp
+- tapOn: "Diet"
+- tapOn: "Generate diet plan"
+- extendedWaitUntil:
+    visible: "Accept plan"
+    timeout: 10000
+- tapOn: "Accept plan"
+- tapOn: "Open food log"
+- assertVisible: "Today"
+- tapOn: "Log a meal"
+- tapOn:
+    text: "Breakfast at .*"
+- scrollUntilVisible:
+    element: "Before the meal"
+    direction: DOWN
+- tapOn:
+    text: "7"
+    index: 0
+- tapOn: "Save meal"
+- assertVisible:
+    text: "Calories: .* left"
+- assertVisible: "Delete breakfast"
+- scrollUntilVisible:
+    element: "Suggestions for today"
+    direction: DOWN
+- tapOn:
+    text: "Add .*kcal"
+    index: 0
+- assertVisible:
+    text: ".* was added to today's log."

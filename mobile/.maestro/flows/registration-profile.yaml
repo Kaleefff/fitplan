@@ -1,0 +1,57 @@
+# Registration and the profile wizard (FR-U1, FR-U6, FR-U7): a new account ends on Home.
+# EMAIL defaults to a fresh address per run, so the flow can be repeated on the same backend.
+appId: pl.pollub.fitplan
+name: registration-profile
+env:
+  PASSWORD: maestro123
+---
+- launchApp:
+    clearState: true
+- runScript:
+    file: ../scripts/new-email.js
+- tapOn: "Create an account"
+- tapOn: "First name"
+- inputText: "Maestro"
+- tapOn: "Last name"
+- inputText: "Tester"
+- tapOn: "Email"
+- inputText: ${output.email}
+- tapOn:
+    text: "Password"
+    index: 0
+- inputText: ${PASSWORD}
+- tapOn: "Repeat password"
+- inputText: ${PASSWORD}
+- hideKeyboard
+- tapOn: "Create account"
+
+# Step 1: body data
+- assertVisible: "Set Up Your Profile"
+- tapOn: "Age"
+- inputText: "30"
+- tapOn: "Female"
+- tapOn: "Weight"
+- inputText: "65"
+- tapOn: "Height"
+- inputText: "168"
+- hideKeyboard
+- tapOn: "Continue"
+
+# Step 2: activity and goal
+- tapOn: "Moderate, PAL 1.55"
+- tapOn: "Maintenance"
+- tapOn: "Continue"
+
+# Step 3: training
+- tapOn: "Beginner"
+- tapOn:
+    text: "Home.*"
+- tapOn: "Continue"
+
+# Step 4: health, nothing to add
+- tapOn: "Finish"
+- tapOn:
+    text: "Continue to Home"
+    optional: true
+- assertVisible: "Welcome back, Maestro!"
+- assertVisible: "Daily target"

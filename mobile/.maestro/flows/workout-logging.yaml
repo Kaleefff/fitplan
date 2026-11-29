@@ -1,0 +1,29 @@
+# Workout logging (FR-A2, FR-A4): start the first workout of the accepted plan, change one set,
+# give the overall RPE and save; the result screen shows what changes in the plan.
+appId: pl.pollub.fitplan
+name: workout-logging
+---
+- launchApp
+- tapOn: "Training"
+- tapOn:
+    text: "Start this workout"
+    index: 0
+- assertVisible: "Save workout"
+- tapOn:
+    text: "Reps"
+    index: 0
+- eraseText
+- inputText: "6"
+- hideKeyboard
+- scrollUntilVisible:
+    element: "How hard was the whole workout? (RPE)"
+    direction: DOWN
+- tapOn: "9"
+- scrollUntilVisible:
+    element: "Save workout"
+    direction: DOWN
+- tapOn: "Save workout"
+- extendedWaitUntil:
+    visible: "Back to plan"
+    timeout: 10000
+- tapOn: "Back to plan"
