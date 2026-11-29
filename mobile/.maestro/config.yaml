@@ -1,0 +1,12 @@
+# Maestro end-to-end flows of FitPlan Pro (M-22). How to run them: README.md in this folder.
+flows:
+  - "flows/*.yaml"
+executionOrder:
+  continueOnFailure: false
+  flowsOrder:
+    - registration-profile
+    - training-plan
+    - workout-logging
+    - food-log
+    - meal-scan
+    - analytics

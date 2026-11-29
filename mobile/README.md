@@ -37,6 +37,8 @@ npx expo start         # scan the QR code with Expo Go, or press a for the emula
 | `npm run lint` | ESLint |
 | `npm run typecheck` | TypeScript for the app and for the mock server |
 | `npm test` | Jest unit and component tests |
+| `npm run test:coverage` | Jest with a coverage report in `coverage/` |
+| `npm run e2e` | Maestro flows on a device or emulator (`.maestro/README.md`) |
 | `npm run api:generate` | regenerate `src/api/schema.d.ts` from `docs/api/openapi.yaml` (after a contract change) |
 | `npm run api:check` | fails when `schema.d.ts` differs from the contract |
 | `npm run mock` | mock API on port 4010 (`MOCK_PORT` to change it) |
