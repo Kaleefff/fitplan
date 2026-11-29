@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
@@ -216,6 +216,11 @@ export default function StatsScreen() {
 
   return (
     <Screen>
+      <Button
+        title="Body metrics: weight and measurements"
+        variant="secondary"
+        onPress={() => router.push('/body-metrics')}
+      />
       <OptionGroup label="Period" options={PERIOD_OPTIONS} value={period} onChange={choose} />
 
       {load.status === 'loading' ? <ActivityIndicator accessibilityLabel="Loading your analytics" /> : null}

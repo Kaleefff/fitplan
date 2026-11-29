@@ -65,6 +65,7 @@ function RootNavigator() {
             <Stack.Screen name="excluded-foods" options={{ title: 'Excluded Foods' }} />
             <Stack.Screen name="food-log" options={{ title: 'Food Log' }} />
             <Stack.Screen name="log-meal" options={{ title: 'Log a Meal' }} />
+            <Stack.Screen name="body-metrics" options={{ title: 'Body Metrics' }} />
           </Stack.Protected>
         </Stack>
       )}
