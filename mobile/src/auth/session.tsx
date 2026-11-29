@@ -4,6 +4,7 @@ import { api, setTransport, unwrap } from '@/api/client';
 import { ApiError, toApiError, userMessage } from '@/api/errors';
 import type { components } from '@/api/schema';
 import { createAuthManager } from '@/auth/auth-manager';
+import { clearUserData } from '@/auth/local-data';
 import { tokenStore } from '@/auth/token-store';
 
 type User = components['schemas']['User'];
@@ -37,13 +38,21 @@ type Session = {
   completeProfile: (profile: Profile) => void;
   /** Called after PATCH /users/me succeeded */
   updateUser: (user: User) => void;
+  /** POST /users/me/email (FR-U4); sessions stay. Throws ApiError (401 wrong password, 409 email taken) */
+  changeEmail: (newEmail: string, currentPassword: string) => Promise<void>;
+  /**
+   * POST /users/me/password (FR-U4). The change signs out every session, this one too, so the app
+   * signs in again with the new password. Throws ApiError (401 wrong current password).
+   */
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
+  /** POST /users/me/delete (FR-U5), then the phone's data of the user is cleared and login is shown */
+  deleteAccount: (password: string) => Promise<void>;
 };
 
 export const authManager = createAuthManager({
   store: tokenStore,
   send: (request) => fetch(request),
-  requestRefresh: (refreshToken) =>
-    unwrap(api.POST('/auth/refresh', { body: { refresh_token: refreshToken } })),
+  requestRefresh: (refreshToken) => unwrap(api.POST('/auth/refresh', { body: { refresh_token: refreshToken } })),
 });
 
 // Every API call from now on goes through the token layer
@@ -147,6 +156,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       await unwrap(api.POST('/auth/logout', { body: { refresh_token: refreshToken } })).catch(() => undefined);
     }
     await authManager.clear();
+    await clearUserData();
     setState(SIGNED_OUT);
   }, []);
 
@@ -163,7 +173,53 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setState((current) => ({ ...current, user }));
   }, []);
 
-  const value: Session = { ...state, signIn, register, signOut, retry, completeProfile, updateUser };
+  const changeEmail = useCallback(async (newEmail: string, currentPassword: string) => {
+    const user = await unwrap(
+      api.POST('/users/me/email', { body: { new_email: newEmail, current_password: currentPassword } }),
+    );
+    setState((current) => ({ ...current, user }));
+  }, []);
+
+  const changePassword = useCallback(
+    async (currentPassword: string, newPassword: string) => {
+      await unwrap(
+        api.POST('/users/me/password', { body: { current_password: currentPassword, new_password: newPassword } }),
+      );
+      const email = state.user?.email;
+      try {
+        if (!email) {
+          throw new Error('No email to sign in with');
+        }
+        const pair = await unwrap(api.POST('/auth/login', { body: { email, password: newPassword } }));
+        await authManager.saveTokens(pair);
+      } catch {
+        // The password is changed; without a new session the user signs in by hand
+        await authManager.clear();
+        setState(SIGNED_OUT);
+      }
+    },
+    [state.user?.email],
+  );
+
+  const deleteAccount = useCallback(async (password: string) => {
+    await unwrap(api.POST('/users/me/delete', { body: { password } }));
+    await authManager.clear();
+    await clearUserData();
+    setState(SIGNED_OUT);
+  }, []);
+
+  const value: Session = {
+    ...state,
+    signIn,
+    register,
+    signOut,
+    retry,
+    completeProfile,
+    updateUser,
+    changeEmail,
+    changePassword,
+    deleteAccount,
+  };
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 
