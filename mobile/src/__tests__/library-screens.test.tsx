@@ -1,4 +1,5 @@
 import { act, fireEvent, renderHook, screen, waitFor } from '@testing-library/react-native';
+import { useEffect } from 'react';
 
 import ExerciseLibraryScreen from '@/app/exercises';
 import FoodDatabaseScreen from '@/app/foods';
@@ -9,7 +10,11 @@ import { usePagedList, type Page } from '@/library/use-paged-list';
 import { renderWithTheme } from '@/test-utils';
 
 const mockPush = jest.fn();
-jest.mock('expo-router', () => ({ router: { push: (...args: unknown[]) => mockPush(...args) } }));
+const mockUseEffect = useEffect;
+jest.mock('expo-router', () => ({
+  router: { push: (...args: unknown[]) => mockPush(...args) },
+  useFocusEffect: (effect: () => void) => mockUseEffect(effect, []),
+}));
 
 const mockListExercises = jest.fn();
 const mockListFoods = jest.fn();
@@ -111,7 +116,7 @@ describe('ExerciseLibraryScreen (M-09, FR-P8)', () => {
 
     expect(await screen.findByText('3 exercises')).toBeOnTheScreen();
     expect(mockListExercises).toHaveBeenCalledWith(
-      { q: '', muscleGroupId: null, difficulty: null, customOnly: false },
+      expect.objectContaining({ q: '', muscleGroupId: null, difficulty: null, customOnly: false }),
       0,
     );
     await act(async () => {
@@ -134,10 +139,35 @@ describe('ExerciseLibraryScreen (M-09, FR-P8)', () => {
 
     await waitFor(() =>
       expect(mockListExercises).toHaveBeenLastCalledWith(
-        { q: 'squat', muscleGroupId: null, difficulty: 'advanced', customOnly: false },
+        expect.objectContaining({ q: 'squat', muscleGroupId: null, difficulty: 'advanced', customOnly: false }),
         0,
       ),
     );
+  });
+
+  it('shows only my exercises with their badge (M-24)', async () => {
+    mockListExercises.mockResolvedValue(page([exercise(1)], 1));
+    await renderWithTheme(<ExerciseLibraryScreen />);
+    await screen.findByText('1 exercise');
+
+    mockListExercises.mockResolvedValue(page([exercise(9, { name: 'Band rotation', is_custom: true })], 1));
+    await fireEvent.press(screen.getByRole('radio', { name: 'My exercises' }));
+
+    expect(await screen.findByText('My exercise')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: /^Band rotation, my exercise, / })).toBeOnTheScreen();
+    expect(mockListExercises).toHaveBeenLastCalledWith(expect.objectContaining({ customOnly: true }), 0);
+    await fireEvent.press(screen.getByRole('button', { name: 'Add your own exercise' }));
+    expect(mockPush).toHaveBeenCalledWith('/exercise-form');
+  });
+
+  it('invites the first own exercise', async () => {
+    mockListExercises.mockResolvedValue(page([], 0));
+    await renderWithTheme(<ExerciseLibraryScreen />);
+    await fireEvent.press(screen.getByRole('radio', { name: 'My exercises' }));
+
+    expect(
+      await screen.findByText('You have no own exercises yet. Add one, for example from your physiotherapist.'),
+    ).toBeOnTheScreen();
   });
 
   it('says when nothing matches', async () => {

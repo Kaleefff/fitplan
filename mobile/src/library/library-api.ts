@@ -65,7 +65,7 @@ export function getFoodCategories(): Promise<FoodCategory[]> {
   return unwrap(api.GET('/food-categories'));
 }
 
-/** The query of a list as one key: a new key loads the first page again */
+/** The query of a list as one key: a new key loads the first page again; extra fields are ignored by the request */
 export const queryKey = (filters: object) => JSON.stringify(filters);
 
 /** "1 exercise" / "120 exercises" */
