@@ -26,8 +26,9 @@ export const lightColors = {
 
   kcal: '#2563EB',
   protein: '#9333EA',
-  carbs: '#EA580C',
-  fat: '#CA8A04',
+  // Text on the white surface needs 4.5:1 (NFR-UX): orange-700 and yellow-700 instead of the 600 steps
+  carbs: '#C2410C',
+  fat: '#A16207',
 
   // Chart marks, checked with the dataviz palette validator against the surface of each mode
   chartAnalytics: '#EA580C',

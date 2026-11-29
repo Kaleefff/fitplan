@@ -19,13 +19,13 @@ type MetricTileProps = {
 
 // Profile tile of the Home screen (Rys. 7.5): coloured icon, small label, large value
 export function MetricTile({ icon, color, label, value, help }: MetricTileProps) {
-  const { colors, radius, scheme, spacing } = useAppTheme();
+  const { colors, radius, spacing } = useAppTheme();
   // A tile read as one element would hide the button inside it from a screen reader
   const summary = help ? {} : { accessible: true, accessibilityLabel: `${label}: ${value}` };
   return (
     <Card style={styles.tile} {...summary}>
       <View style={[styles.icon, { borderRadius: radius.md, backgroundColor: colors[color] }]}>
-        <Ionicons name={icon} size={20} color={scheme === 'dark' ? colors.background : '#FFFFFF'} />
+        <Ionicons name={icon} size={20} color={colors.onPrimary} />
       </View>
       <View style={[styles.labelRow, { gap: spacing.xs }]}>
         <AppText variant="caption" color="textMuted">
