@@ -1,0 +1,62 @@
+[
+  {
+    "run": "eval-4g",
+    "set": "eval (lower bound)",
+    "profile": "4g",
+    "photos": 20,
+    "answered": 20,
+    "size_median_mb": 0.1,
+    "size_max_mb": 0.22,
+    "median_s": 3.27,
+    "p95_s": 4.35,
+    "max_s": 4.62,
+    "upload_share": null,
+    "transfer_median_s": 0.41,
+    "pass": true
+  },
+  {
+    "run": "fullres-4g",
+    "set": "fullres upscaled (underestimate)",
+    "profile": "4g",
+    "photos": 20,
+    "answered": 20,
+    "size_median_mb": 0.5,
+    "size_max_mb": 1.04,
+    "median_s": 4.81,
+    "p95_s": 7.28,
+    "max_s": 7.65,
+    "upload_share": 0.56,
+    "transfer_median_s": 1.99,
+    "pass": true
+  },
+  {
+    "run": "fullres-slow4g",
+    "set": "fullres upscaled (underestimate)",
+    "profile": "slow4g",
+    "photos": 20,
+    "answered": 20,
+    "size_median_mb": 0.5,
+    "size_max_mb": 1.04,
+    "median_s": 7.86,
+    "p95_s": 13.62,
+    "max_s": 14.59,
+    "upload_share": 0.73,
+    "transfer_median_s": 5.3,
+    "pass": false
+  },
+  {
+    "run": "fullres-unshaped",
+    "set": "fullres upscaled (underestimate)",
+    "profile": "unshaped",
+    "photos": 20,
+    "answered": 20,
+    "size_median_mb": 0.5,
+    "size_max_mb": 1.04,
+    "median_s": 2.14,
+    "p95_s": 2.65,
+    "max_s": 2.71,
+    "upload_share": null,
+    "transfer_median_s": null,
+    "pass": true
+  }
+]

@@ -1,0 +1,47 @@
+# T-04 load test override (docs/load_test.md). Use it only for test runs, together with the
+# base file; paths are relative to the repository root (the base file's directory):
+#   docker compose -f docker-compose.yml -f scripts/loadtest/docker-compose.loadtest.yml ...
+# scripts/loadtest/run.sh wraps it. The committed defaults in docker-compose.yml stay as
+# they are.
+services:
+  backend:
+    environment:
+      # all simulated users log in from the one Locust container IP; 10 per minute per IP
+      # (api-rules.md) would refuse them. Test runs only.
+      AUTH_RATE_LIMIT: "1000000"
+
+  locust:
+    image: locustio/locust:2.47.0
+    container_name: fitplan-locust
+    profiles: ["loadtest"]  # started only by `run`, never by a plain `up`
+    working_dir: /mnt/loadtest
+    volumes:
+      - ./scripts/loadtest:/mnt/loadtest
+    environment:
+      LOCUST_LOCUSTFILE: /mnt/loadtest/locustfile.py
+      LOCUST_HOST: ${LOAD_TARGET:-http://backend:8000}
+      LOGIN_HOST: http://backend:8000
+      LOAD_USERS: ${LOAD_USERS:-500}
+      LOAD_PASSWORD: ${LOAD_PASSWORD:-load12345}
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  # Step 7 photo probe (photo_probe.py): sequential uploads through a tc netem profile on
+  # this container's own eth0, hence NET_ADMIN. `run` calls the real Gemini API: billed.
+  photo-probe:
+    build: ./scripts/loadtest/photo
+    container_name: fitplan-photo-probe
+    profiles: ["loadtest"]
+    cap_add:
+      - NET_ADMIN
+    volumes:
+      - ./scripts/loadtest:/mnt/loadtest
+      - ./ai-service/eval:/mnt/eval:ro  # photos/ and photos_fullres/, both gitignored
+    environment:
+      LOGIN_HOST: http://backend:8000
+      PROBE_EMAIL: load-001@example.com
+      LOAD_PASSWORD: ${LOAD_PASSWORD:-load12345}
+    depends_on:
+      backend:
+        condition: service_healthy

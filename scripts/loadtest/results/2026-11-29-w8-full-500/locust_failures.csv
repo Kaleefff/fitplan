@@ -1,0 +1,16 @@
+Method,Name,Error,Occurrences,First Seen,Last Seen
+POST,/body-metrics,"CatchResponseError(""0 ConnectionError(ProtocolError('Connection aborted.', RemoteDisconnected('Remote end closed connection without response')))"")",6,2026-11-29T22:18:22Z,2026-11-29T22:18:22Z
+POST,/training-plans/generate,"CatchResponseError(""0 ConnectionError(ProtocolError('Connection aborted.', RemoteDisconnected('Remote end closed connection without response')))"")",3,2026-11-29T22:18:22Z,2026-11-29T22:18:22Z
+GET,/analytics/charts/{metric},"CatchResponseError(""0 ConnectionError(ProtocolError('Connection aborted.', RemoteDisconnected('Remote end closed connection without response')))"")",12,2026-11-29T22:18:22Z,2026-11-29T22:18:22Z
+GET,/exercises,"CatchResponseError(""0 ConnectionError(ProtocolError('Connection aborted.', RemoteDisconnected('Remote end closed connection without response')))"")",3,2026-11-29T22:18:22Z,2026-11-29T22:18:22Z
+GET,/training-plans/active,"CatchResponseError(""0 ConnectionError(ProtocolError('Connection aborted.', RemoteDisconnected('Remote end closed connection without response')))"")",7,2026-11-29T22:18:22Z,2026-11-29T22:18:22Z
+POST,/workouts,"CatchResponseError(""0 ConnectionError(ProtocolError('Connection aborted.', RemoteDisconnected('Remote end closed connection without response')))"")",3,2026-11-29T22:18:22Z,2026-11-29T22:18:22Z
+GET,/analytics/summary,"CatchResponseError(""0 ConnectionError(ProtocolError('Connection aborted.', RemoteDisconnected('Remote end closed connection without response')))"")",9,2026-11-29T22:18:22Z,2026-11-29T22:18:22Z
+POST,/nutrition-logs,"CatchResponseError(""0 ConnectionError(ProtocolError('Connection aborted.', RemoteDisconnected('Remote end closed connection without response')))"")",15,2026-11-29T22:18:22Z,2026-11-29T22:18:22Z
+GET,/diet-plans/active,"CatchResponseError(""0 ConnectionError(ProtocolError('Connection aborted.', RemoteDisconnected('Remote end closed connection without response')))"")",22,2026-11-29T22:18:22Z,2026-11-29T22:18:22Z
+POST,/diet-plans/generate,"CatchResponseError(""0 ConnectionError(ProtocolError('Connection aborted.', RemoteDisconnected('Remote end closed connection without response')))"")",1,2026-11-29T22:18:22Z,2026-11-29T22:18:22Z
+GET,/diet-plans/active,"CatchResponseError(""0 ConnectionError(ProtocolError('Connection aborted.', ConnectionResetError(104, 'Connection reset by peer')))"")",1,2026-11-29T22:16:21Z,2026-11-29T22:16:21Z
+GET,/foods?q=,"CatchResponseError(""0 ConnectionError(ProtocolError('Connection aborted.', RemoteDisconnected('Remote end closed connection without response')))"")",5,2026-11-29T22:18:22Z,2026-11-29T22:18:22Z
+GET,/nutrition/daily-summary,"CatchResponseError(""0 ConnectionError(ProtocolError('Connection aborted.', RemoteDisconnected('Remote end closed connection without response')))"")",19,2026-11-29T22:18:22Z,2026-11-29T22:18:22Z
+GET,/nutrition/suggestions,"CatchResponseError(""0 ConnectionError(ProtocolError('Connection aborted.', RemoteDisconnected('Remote end closed connection without response')))"")",12,2026-11-29T22:18:22Z,2026-11-29T22:18:22Z
+GET,/sessions/next,"CatchResponseError(""0 ConnectionError(ProtocolError('Connection aborted.', RemoteDisconnected('Remote end closed connection without response')))"")",21,2026-11-29T22:18:22Z,2026-11-29T22:18:22Z

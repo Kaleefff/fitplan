@@ -1,0 +1,12 @@
+today 2026-11-29: 500 accounts load-001@example.com .. load-500@example.com (500 replaced), password for every account: load12345
+  app_user                    500
+  user_profile                500
+  training_plan               500
+  training_session           1667
+  session_exercise           7502
+  diet_plan                   500
+  body_metrics               8350
+  workout_log                7352
+  workout_log_exercise      33397
+  workout_set              119591
+  nutrition_log             55688

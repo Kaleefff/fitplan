@@ -1,0 +1,171 @@
+{
+  "label": "w8-full-500-rerun",
+  "config": {
+    "users": 500,
+    "web_concurrency": 8,
+    "db_pool_size": 5,
+    "db_max_overflow": 5,
+    "db_pool_timeout": 10,
+    "steady_s": 900,
+    "target": "http://backend:8000"
+  },
+  "requests": 45560,
+  "error_pct": 5.926,
+  "rps": 50.6,
+  "p50": 13.0,
+  "p95": 63.0,
+  "p99": 340.0,
+  "exceptions": 0,
+  "peaks": {
+    "cpu_pct": {
+      "locust": 20.44,
+      "backend": 275.16,
+      "postgres": 24.35,
+      "mongo": 53.17
+    },
+    "mem_mib": {
+      "locust": 87.96,
+      "backend": 1150.976,
+      "postgres": 275.1,
+      "mongo": 479.1
+    },
+    "connections": 28
+  },
+  "endpoints": {
+    "GET /analytics/charts/{metric}": {
+      "requests": 3006,
+      "failures": 0,
+      "rps": 3.3389833706799728,
+      "p50": 15.0,
+      "p95": 51.0,
+      "p99": 77.0,
+      "max": 147.04579900001136
+    },
+    "GET /analytics/summary": {
+      "requests": 2990,
+      "failures": 0,
+      "rps": 3.3212110041028335,
+      "p50": 16.0,
+      "p95": 54.0,
+      "p99": 84.0,
+      "max": 176.03690100008862
+    },
+    "POST /auth/refresh": {
+      "requests": 500,
+      "failures": 0,
+      "rps": 0.555386455535591,
+      "p50": 14.0,
+      "p95": 44.0,
+      "p99": 80.0,
+      "max": 125.83780099998876
+    },
+    "POST /body-metrics": {
+      "requests": 685,
+      "failures": 0,
+      "rps": 0.7608794440837595,
+      "p50": 22.0,
+      "p95": 66.0,
+      "p99": 98.0,
+      "max": 146.69340000000375
+    },
+    "GET /diet-plans/active": {
+      "requests": 4528,
+      "failures": 0,
+      "rps": 5.029579741330311,
+      "p50": 9.0,
+      "p95": 30.0,
+      "p99": 50.0,
+      "max": 134.7645000000739
+    },
+    "POST /diet-plans/generate": {
+      "requests": 766,
+      "failures": 0,
+      "rps": 0.8508520498805253,
+      "p50": 460.0,
+      "p95": 2200.0,
+      "p99": 5100.0,
+      "max": 8281.976110999949
+    },
+    "GET /exercises": {
+      "requests": 2214,
+      "failures": 0,
+      "rps": 2.4592512251115966,
+      "p50": 10.0,
+      "p95": 29.0,
+      "p99": 41.0,
+      "max": 122.01839700003347
+    },
+    "GET /foods?q=": {
+      "requests": 2945,
+      "failures": 0,
+      "rps": 3.2712262231046303,
+      "p50": 11.0,
+      "p95": 31.0,
+      "p99": 43.0,
+      "max": 117.18580000001566
+    },
+    "POST /nutrition-logs": {
+      "requests": 3729,
+      "failures": 0,
+      "rps": 4.142072185384437,
+      "p50": 20.0,
+      "p95": 59.0,
+      "p99": 86.0,
+      "max": 195.89779900002213
+    },
+    "GET /nutrition/daily-summary": {
+      "requests": 7648,
+      "failures": 0,
+      "rps": 8.495191223872398,
+      "p50": 11.0,
+      "p95": 40.0,
+      "p99": 60.0,
+      "max": 181.00679500003025
+    },
+    "GET /nutrition/suggestions": {
+      "requests": 2166,
+      "failures": 0,
+      "rps": 2.40593412538018,
+      "p50": 31.0,
+      "p95": 110.0,
+      "p99": 150.0,
+      "max": 216.2043990000484
+    },
+    "GET /sessions/next": {
+      "requests": 8167,
+      "failures": 2700,
+      "rps": 9.071682364718342,
+      "p50": 13.0,
+      "p95": 49.0,
+      "p99": 74.0,
+      "max": 161.88499999998385
+    },
+    "GET /training-plans/active": {
+      "requests": 4516,
+      "failures": 0,
+      "rps": 5.016250466397457,
+      "p50": 10.0,
+      "p95": 33.0,
+      "p99": 49.0,
+      "max": 184.63502899999185
+    },
+    "POST /training-plans/generate": {
+      "requests": 753,
+      "failures": 0,
+      "rps": 0.8364120020365999,
+      "p50": 35.0,
+      "p95": 93.0,
+      "p99": 130.0,
+      "max": 180.57710100003987
+    },
+    "POST /workouts": {
+      "requests": 947,
+      "failures": 0,
+      "rps": 1.0519019467844093,
+      "p50": 64.0,
+      "p95": 200.0,
+      "p99": 250.0,
+      "max": 337.45280000005096
+    }
+  }
+}

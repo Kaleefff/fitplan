@@ -1,0 +1,21 @@
+set,set_label,profile,file,width,height,bytes,status,total_s,transfer_s,items,delete_status
+fullres,fullres upscaled (underestimate),4g,c01_boiled_eggs_cheese_bread.jpg,4032,2268,312787,201,4.78,1.251,4,204
+fullres,fullres upscaled (underestimate),4g,c02_grapes.jpg,3024,4032,702077,201,6.38,2.808,1,204
+fullres,fullres upscaled (underestimate),4g,c03_steak_rice.jpg,3024,4032,968451,201,7.155,3.874,2,204
+fullres,fullres upscaled (underestimate),4g,c04_fried_eggs_bacon_tomatoes.jpg,4032,2268,412060,201,4.952,1.648,6,204
+fullres,fullres upscaled (underestimate),4g,c05_patty_rice_fries.jpg,3024,4032,875542,201,6.978,3.502,4,204
+fullres,fullres upscaled (underestimate),4g,c06_drumsticks_broccolini.jpg,4032,2268,371183,201,4.485,1.485,3,204
+fullres,fullres upscaled (underestimate),4g,c07_avocado_bacon_eggs.jpg,4032,2268,438937,201,4.805,1.756,4,204
+fullres,fullres upscaled (underestimate),4g,c08_chicken_rice_peas.jpg,4032,2268,350376,201,4.224,1.402,4,204
+fullres,fullres upscaled (underestimate),4g,c09_shrimp_spaghetti.jpg,4032,2268,379207,201,4.18,1.517,3,204
+fullres,fullres upscaled (underestimate),4g,c10_chicken_eggs_salad.jpg,4032,2268,398861,201,4.043,1.595,4,204
+fullres,fullres upscaled (underestimate),4g,c11_chicken_thigh_tomato_rice.jpg,4032,2268,492267,201,4.726,1.969,3,204
+fullres,fullres upscaled (underestimate),4g,c12_rice_black_beans.jpg,3024,4032,848741,201,7.278,3.395,3,204
+fullres,fullres upscaled (underestimate),4g,c13_potatoes_kielbasa_mushrooms.jpg,4032,2268,419551,201,4.567,1.678,4,204
+fullres,fullres upscaled (underestimate),4g,c14_octopus_sweet_potato.jpg,2268,4032,394400,201,3.871,1.578,2,204
+fullres,fullres upscaled (underestimate),4g,c15_chili_rice_cucumber.jpg,4032,2268,527394,201,4.785,2.11,4,204
+fullres,fullres upscaled (underestimate),4g,c16_chicken_thigh_yellow_rice.jpg,2268,4032,501390,201,4.809,2.006,3,204
+fullres,fullres upscaled (underestimate),4g,c17_tuna_sandwich.jpg,3024,4032,990336,201,6.923,3.961,5,204
+fullres,fullres upscaled (underestimate),4g,c18_fruit_cheese_chorizo_eggs.jpg,2268,4032,898575,201,6.518,3.594,7,204
+fullres,fullres upscaled (underestimate),4g,c19_fried_chicken_bowl.jpg,4032,2268,642112,201,6.167,2.568,8,204
+fullres,fullres upscaled (underestimate),4g,c20_roast_beef_salad.jpg,2268,4032,1038907,201,7.65,4.156,5,204

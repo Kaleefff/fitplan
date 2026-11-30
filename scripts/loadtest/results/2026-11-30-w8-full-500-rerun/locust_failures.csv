@@ -1,0 +1,2 @@
+Method,Name,Error,Occurrences,First Seen,Last Seen
+GET,/sessions/next,"CatchResponseError('404 {""code"":""not_found"",""message"":""No session left in the active plan"",""details"":[]}')",2700,2026-11-30T13:39:25Z,2026-11-30T13:54:25Z

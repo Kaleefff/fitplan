@@ -1,0 +1,16 @@
+{
+  "label": "w8-baseline-25",
+  "date": "2026-11-29T23:00:03+01:00",
+  "git": "d4887a0+dirty",
+  "target": "http://backend:8000",
+  "users": 25,
+  "spawn_rate": 10,
+  "ramp_s": 3,
+  "steady_s": 600,
+  "started": 1795989603,
+  "steady_from": 1795989611,
+  "web_concurrency": 8,
+  "db_pool_size": 5,
+  "db_max_overflow": 5,
+  "db_pool_timeout": 10
+}

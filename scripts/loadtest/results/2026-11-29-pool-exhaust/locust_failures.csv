@@ -1,0 +1,16 @@
+Method,Name,Error,Occurrences,First Seen,Last Seen
+GET,/training-plans/active,"CatchResponseError('500 {""code"":""internal_error"",""message"":""Internal server error"",""details"":[]}')",40,2026-11-29T21:27:37Z,2026-11-29T21:29:06Z
+GET,/analytics/charts/{metric},"CatchResponseError('500 {""code"":""internal_error"",""message"":""Internal server error"",""details"":[]}')",24,2026-11-29T21:27:39Z,2026-11-29T21:29:06Z
+GET,/diet-plans/active,"CatchResponseError('500 {""code"":""internal_error"",""message"":""Internal server error"",""details"":[]}')",25,2026-11-29T21:27:37Z,2026-11-29T21:29:07Z
+POST,/training-plans/generate,"CatchResponseError('500 {""code"":""internal_error"",""message"":""Internal server error"",""details"":[]}')",6,2026-11-29T21:27:56Z,2026-11-29T21:29:05Z
+GET,/nutrition/suggestions,"CatchResponseError('500 {""code"":""internal_error"",""message"":""Internal server error"",""details"":[]}')",28,2026-11-29T21:27:37Z,2026-11-29T21:29:06Z
+GET,/foods?q=,"CatchResponseError('500 {""code"":""internal_error"",""message"":""Internal server error"",""details"":[]}')",23,2026-11-29T21:27:37Z,2026-11-29T21:29:06Z
+POST,/diet-plans/generate,"CatchResponseError('500 {""code"":""internal_error"",""message"":""Internal server error"",""details"":[]}')",11,2026-11-29T21:27:57Z,2026-11-29T21:29:05Z
+POST,/nutrition-logs,"CatchResponseError(""0 ConnectionError(ProtocolError('Connection aborted.', ConnectionResetError(104, 'Connection reset by peer')))"")",1,2026-11-29T21:28:13Z,2026-11-29T21:28:13Z
+GET,/nutrition/daily-summary,"CatchResponseError('500 {""code"":""internal_error"",""message"":""Internal server error"",""details"":[]}')",85,2026-11-29T21:27:37Z,2026-11-29T21:29:07Z
+POST,/nutrition-logs,"CatchResponseError('500 {""code"":""internal_error"",""message"":""Internal server error"",""details"":[]}')",33,2026-11-29T21:27:37Z,2026-11-29T21:29:06Z
+GET,/sessions/next,"CatchResponseError('500 {""code"":""internal_error"",""message"":""Internal server error"",""details"":[]}')",109,2026-11-29T21:27:37Z,2026-11-29T21:29:07Z
+POST,/body-metrics,"CatchResponseError('500 {""code"":""internal_error"",""message"":""Internal server error"",""details"":[]}')",9,2026-11-29T21:27:39Z,2026-11-29T21:29:07Z
+GET,/analytics/summary,"CatchResponseError('500 {""code"":""internal_error"",""message"":""Internal server error"",""details"":[]}')",30,2026-11-29T21:27:41Z,2026-11-29T21:29:06Z
+POST,/workouts,"CatchResponseError('500 {""code"":""internal_error"",""message"":""Internal server error"",""details"":[]}')",5,2026-11-29T21:28:02Z,2026-11-29T21:29:05Z
+GET,/exercises,"CatchResponseError('500 {""code"":""internal_error"",""message"":""Internal server error"",""details"":[]}')",13,2026-11-29T21:27:39Z,2026-11-29T21:29:05Z
