@@ -1,0 +1,21 @@
+set,set_label,profile,file,width,height,bytes,status,total_s,transfer_s,items,delete_status
+eval,eval (lower bound),4g,c01_boiled_eggs_cheese_bread.jpg,1280,720,60033,201,2.994,0.24,4,204
+eval,eval (lower bound),4g,c02_grapes.jpg,960,1280,141307,201,3.777,0.565,1,204
+eval,eval (lower bound),4g,c03_steak_rice.jpg,960,1280,206610,201,4.036,0.826,2,204
+eval,eval (lower bound),4g,c04_fried_eggs_bacon_tomatoes.jpg,1280,720,83066,201,3.39,0.332,6,204
+eval,eval (lower bound),4g,c05_patty_rice_fries.jpg,960,1280,184007,201,3.964,0.736,4,204
+eval,eval (lower bound),4g,c06_drumsticks_broccolini.jpg,1280,720,73710,201,2.895,0.295,3,204
+eval,eval (lower bound),4g,c07_avocado_bacon_eggs.jpg,1280,720,89500,201,2.896,0.358,4,204
+eval,eval (lower bound),4g,c08_chicken_rice_peas.jpg,1280,720,68480,201,3.08,0.274,4,204
+eval,eval (lower bound),4g,c09_shrimp_spaghetti.jpg,1280,720,74820,201,2.945,0.299,3,204
+eval,eval (lower bound),4g,c10_chicken_eggs_salad.jpg,1280,720,79831,201,3.207,0.319,4,204
+eval,eval (lower bound),4g,c11_chicken_thigh_tomato_rice.jpg,1280,720,101522,201,3.513,0.406,3,204
+eval,eval (lower bound),4g,c12_rice_black_beans.jpg,960,1280,182616,201,3.327,0.73,3,204
+eval,eval (lower bound),4g,c13_potatoes_kielbasa_mushrooms.jpg,1280,720,83377,201,3.051,0.334,4,204
+eval,eval (lower bound),4g,c14_octopus_sweet_potato.jpg,720,1280,79219,201,2.954,0.317,2,204
+eval,eval (lower bound),4g,c15_chili_rice_cucumber.jpg,1280,720,109729,201,2.97,0.439,4,204
+eval,eval (lower bound),4g,c16_chicken_thigh_yellow_rice.jpg,720,1280,101863,201,2.961,0.407,3,204
+eval,eval (lower bound),4g,c17_tuna_sandwich.jpg,960,1280,205573,201,4.346,0.822,4,204
+eval,eval (lower bound),4g,c18_fruit_cheese_chorizo_eggs.jpg,720,1280,175740,201,4.082,0.703,7,204
+eval,eval (lower bound),4g,c19_fried_chicken_bowl.jpg,1280,720,133250,201,3.865,0.533,7,204
+eval,eval (lower bound),4g,c20_roast_beef_salad.jpg,720,1280,216688,201,4.619,0.867,5,204

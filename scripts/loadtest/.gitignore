@@ -1,0 +1,6 @@
+# T-04 Locust results (docs/load_test.md): the CSVs, meta.json, summary.json and the short
+# logs are committed. Not committed:
+# - the HTML reports: about 1 MB each (the 15 min run 1.03 MB); rerun to regenerate
+results/**/report.html
+# - full backend logs (the pool-exhaust run: 28 MB of tracebacks); backend-excerpt.txt is kept
+results/**/backend.log

@@ -1,0 +1,16 @@
+{
+  "label": "pool-exhaust",
+  "date": "2026-11-29T22:26:46+01:00",
+  "git": "d4887a0+dirty",
+  "target": "http://backend:8000",
+  "users": 500,
+  "spawn_rate": 10,
+  "ramp_s": 50,
+  "steady_s": 120,
+  "started": 1795987606,
+  "steady_from": 1795987661,
+  "web_concurrency": 1,
+  "db_pool_size": 2,
+  "db_max_overflow": 0,
+  "db_pool_timeout": 2
+}

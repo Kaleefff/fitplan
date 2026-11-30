@@ -35,6 +35,12 @@ class Settings(BaseSettings):
     mongo_user: str = "fitplan"
     mongo_password: SecretStr = SecretStr("")
 
+    # API connection pool per worker process (T-04, NFR-SCALE). Budget: workers x
+    # (size + overflow) <= Postgres max_connections (100) - ~10 for scheduler, migrate, psql.
+    db_pool_size: int = 10
+    db_max_overflow: int = 10
+    db_pool_timeout: float = 10.0
+
     health_check_timeout_seconds: float = 2.0
 
     # Auth (api-rules.md "Auth and account"). JWT_SECRET has no default on purpose.

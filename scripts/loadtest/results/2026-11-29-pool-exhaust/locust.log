@@ -1,0 +1,111 @@
+ Container fitplan-mongo Running 
+ Container fitplan-backend Running 
+ Container fitplan-mailpit Running 
+ Container fitplan-postgres Running 
+ Container fitplan-postgres Waiting 
+ Container fitplan-mongo Waiting 
+ Container fitplan-postgres Healthy 
+ Container fitplan-mongo Healthy 
+ Container fitplan-backend Waiting 
+ Container fitplan-backend Healthy 
+ Container fitplan-locust Creating 
+ Container fitplan-locust Created 
+[2026-11-29 21:26:47,945] c91c45f343a7/INFO/locust.main: Starting Locust 2.47.0
+[2026-11-29 21:26:47,956] c91c45f343a7/INFO/locust.main: Run time limit set to 170 seconds
+[2026-11-29 21:26:47,961] c91c45f343a7/INFO/locust.runners: Ramping to 500 users at a rate of 10.00 per second
+[2026-11-29 21:27:13,215] c91c45f343a7/ERROR/locust.user.users: login failed for load-236@example.com: 500
+Traceback (most recent call last):
+  File "/opt/venv/lib/python3.14/site-packages/locust/user/users.py", line 166, in run
+    self.on_start()
+    ~~~~~~~~~~~~~^^
+  File "/mnt/loadtest/locustfile.py", line 76, in on_start
+    self._login()
+    ~~~~~~~~~~~^^
+  File "/mnt/loadtest/locustfile.py", line 97, in _login
+    raise RuntimeError(f"login failed for {self.email}: {response.status_code}")
+RuntimeError: login failed for load-236@example.com: 500
+
+Traceback (most recent call last):
+  File "src/gevent/greenlet.py", line 912, in gevent._gevent_cgreenlet.Greenlet.run
+  File "/opt/venv/lib/python3.14/site-packages/locust/user/users.py", line 206, in run_user
+    user.run()
+    ~~~~~~~~^^
+  File "/opt/venv/lib/python3.14/site-packages/locust/user/users.py", line 166, in run
+    self.on_start()
+    ~~~~~~~~~~~~~^^
+  File "/mnt/loadtest/locustfile.py", line 76, in on_start
+    self._login()
+    ~~~~~~~~~~~^^
+  File "/mnt/loadtest/locustfile.py", line 97, in _login
+    raise RuntimeError(f"login failed for {self.email}: {response.status_code}")
+RuntimeError: login failed for load-236@example.com: 500
+2026-11-29T21:27:13Z <Greenlet at 0x76b3362dae80: run_user(<locustfile.AppSession object at 0x76b33631e270>)> failed with RuntimeError
+
+[trimmed for the repository: 660 login failures in total, each followed by the same two tracebacks as the one above; the full log was 20,352 lines, 984 KB]
+
+[2026-11-29 21:27:37,372] c91c45f343a7/INFO/locust.runners: All users spawned: {"AppSession": 500} (500 total users)
+[2026-11-29 21:27:37,372] c91c45f343a7/INFO/locust.runners: Resetting stats
+[trimmed: further login failures after the stats reset, same traceback]
+
+[2026-11-29 21:29:37,688] c91c45f343a7/INFO/locust.main: --run-time limit reached, shutting down
+[2026-11-29 21:29:37,784] c91c45f343a7/INFO/locust.main: Shutting down (exit code 1)
+Type     Name                                                                          # reqs      # fails |    Avg     Min     Max    Med |   req/s  failures/s
+--------|----------------------------------------------------------------------------|-------|-------------|-------|-------|-------|-------|--------|-----------
+GET      /analytics/charts/{metric}                                                       219   24(10.96%) |    964       8    5448    370 |    1.82        0.20
+GET      /analytics/summary                                                               228   30(13.16%) |   1005      13    3973    550 |    1.89        0.25
+POST     /body-metrics                                                                     57    9(15.79%) |    988      16    3959    390 |    0.47        0.07
+GET      /diet-plans/active                                                               330    25(7.58%) |    581       7    3577    140 |    2.74        0.21
+POST     /diet-plans/generate                                                              62   11(17.74%) |   2174     256    6210   2100 |    0.52        0.09
+GET      /exercises                                                                       164    13(7.93%) |    681       8    3707    270 |    1.36        0.11
+GET      /foods?q=                                                                        198   23(11.62%) |    650       9    3276    190 |    1.65        0.19
+POST     /nutrition-logs                                                                  283   34(12.01%) |    934       7    4178    340 |    2.35        0.28
+GET      /nutrition/daily-summary                                                         573   85(14.83%) |   1022       8    4558    530 |    4.76        0.71
+GET      /nutrition/suggestions                                                           190   28(14.74%) |   1279      27    5206    820 |    1.58        0.23
+GET      /sessions/next                                                                   614  109(17.75%) |   1052      10    4255    520 |    5.10        0.91
+GET      /training-plans/active                                                           353   40(11.33%) |    666       8    3928    230 |    2.93        0.33
+POST     /training-plans/generate                                                          58    6(10.34%) |    600      30    2273    270 |    0.48        0.05
+POST     /workouts                                                                         98     5(5.10%) |    786      39    3386    280 |    0.81        0.04
+--------|----------------------------------------------------------------------------|-------|-------------|-------|-------|-------|-------|--------|-----------
+         Aggregated                                                                      3427  442(12.90%) |    919       7    6210    390 |   28.48        3.67
+
+Response time percentiles (approximated)
+Type     Name                                                                                  50%    66%    75%    80%    90%    95%    98%    99%  99.9% 99.99%   100% # reqs
+--------|--------------------------------------------------------------------------------|--------|------|------|------|------|------|------|------|------|------|------|------
+GET      /analytics/charts/{metric}                                                            370   1200   1900   2100   2600   3400   3600   3700   5400   5400   5400    219
+GET      /analytics/summary                                                                    550   1200   2000   2100   2600   3300   3800   3900   4000   4000   4000    228
+POST     /body-metrics                                                                         390   1200   1900   2000   2600   3700   3800   4000   4000   4000   4000     57
+GET      /diet-plans/active                                                                    140    580    930   1300   1900   2200   2400   3100   3600   3600   3600    330
+POST     /diet-plans/generate                                                                 2100   2400   3000   3200   3700   4300   5700   6200   6200   6200   6200     62
+GET      /exercises                                                                            270    800   1200   1400   2000   2200   2900   3500   3700   3700   3700    164
+GET      /foods?q=                                                                             190    670   1100   1600   2100   2200   2500   2700   3300   3300   3300    198
+POST     /nutrition-logs                                                                       340   1100   1900   2100   2700   3200   3500   3800   4200   4200   4200    283
+GET      /nutrition/daily-summary                                                              530   1400   2000   2200   2700   3400   3800   3900   4600   4600   4600    573
+GET      /nutrition/suggestions                                                                820   2000   2300   2500   3200   3700   4200   4700   5200   5200   5200    190
+GET      /sessions/next                                                                        520   1500   2100   2200   2700   3300   3600   3800   4300   4300   4300    614
+GET      /training-plans/active                                                                230    610   1100   1400   2100   2300   2700   3300   3900   3900   3900    353
+POST     /training-plans/generate                                                              270    520    920   1200   2100   2100   2300   2300   2300   2300   2300     58
+POST     /workouts                                                                             280    690   1100   1900   2400   3200   3400   3400   3400   3400   3400     98
+--------|--------------------------------------------------------------------------------|--------|------|------|------|------|------|------|------|------|------|------|------
+         Aggregated                                                                            390   1100   1800   2100   2500   3200   3700   3800   5400   6200   6200   3427
+
+Error report
+# occurrences      Error                                                                                               
+------------------|---------------------------------------------------------------------------------------------------------------------------------------------
+25                 GET /diet-plans/active: 500 {"code":"internal_error","message":"Internal server error","details":[]}
+23                 GET /foods?q=: 500 {"code":"internal_error","message":"Internal server error","details":[]}         
+109                GET /sessions/next: 500 {"code":"internal_error","message":"Internal server error","details":[]}    
+28                 GET /nutrition/suggestions: 500 {"code":"internal_error","message":"Internal server error","details":[]}
+85                 GET /nutrition/daily-summary: 500 {"code":"internal_error","message":"Internal server error","details":[]}
+40                 GET /training-plans/active: 500 {"code":"internal_error","message":"Internal server error","details":[]}
+33                 POST /nutrition-logs: 500 {"code":"internal_error","message":"Internal server error","details":[]}  
+13                 GET /exercises: 500 {"code":"internal_error","message":"Internal server error","details":[]}        
+9                  POST /body-metrics: 500 {"code":"internal_error","message":"Internal server error","details":[]}    
+24                 GET /analytics/charts/{metric}: 500 {"code":"internal_error","message":"Internal server error","details":[]}
+30                 GET /analytics/summary: 500 {"code":"internal_error","message":"Internal server error","details":[]}
+6                  POST /training-plans/generate: 500 {"code":"internal_error","message":"Internal server error","details":[]}
+11                 POST /diet-plans/generate: 500 {"code":"internal_error","message":"Internal server error","details":[]}
+5                  POST /workouts: 500 {"code":"internal_error","message":"Internal server error","details":[]}        
+1                  POST /nutrition-logs: 0 ConnectionError(ProtocolError('Connection aborted.', ConnectionResetError(104, 'Connection reset by peer')))
+------------------|---------------------------------------------------------------------------------------------------------------------------------------------
+
+

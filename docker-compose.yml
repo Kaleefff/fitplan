@@ -51,6 +51,12 @@ services:
       AI_SERVICE_URL: http://ai-service:8001
       # only ai-service holds the Gemini key (D25)
       GEMINI_API_KEY: ""
+      # T-04 sizing: uvicorn reads WEB_CONCURRENCY as --workers; each worker has its own
+      # pool, so keep workers x (pool + overflow) <= 90 (docs/load_test.md)
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-1}
+      DB_POOL_SIZE: ${DB_POOL_SIZE:-10}
+      DB_MAX_OVERFLOW: ${DB_MAX_OVERFLOW:-10}
+      DB_POOL_TIMEOUT: ${DB_POOL_TIMEOUT:-10}
     ports:
       - "${BACKEND_PORT:-8000}:8000"
     volumes:
@@ -79,6 +85,9 @@ services:
       MONGO_PORT: 27017
       PHOTO_DIR: /data/photos
       GEMINI_API_KEY: ""
+      # one job at a time: a small fixed pool inside the ~10 connections kept off the API budget
+      DB_POOL_SIZE: 2
+      DB_MAX_OVERFLOW: 0
     volumes:
       - photo_data:/data/photos
     depends_on:

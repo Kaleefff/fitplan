@@ -34,10 +34,27 @@ def create_sync_engine(url: URL | str | None = None) -> Engine:
     return create_engine(url or database_url(), pool_pre_ping=True)
 
 
+def create_api_engine(settings: Settings | None = None) -> AsyncEngine:
+    """Async engine with the pool of DB_POOL_SIZE, DB_MAX_OVERFLOW and DB_POOL_TIMEOUT.
+
+    Each worker process has its own pool, so a deployment must keep
+    workers x (DB_POOL_SIZE + DB_MAX_OVERFLOW) <= Postgres max_connections (default 100)
+    minus about 10 reserved for the scheduler, migrations and psql (docs/load_test.md).
+    """
+    settings = settings or get_settings()
+    return create_async_engine(
+        database_url(settings),
+        pool_pre_ping=True,
+        pool_size=settings.db_pool_size,
+        max_overflow=settings.db_max_overflow,
+        pool_timeout=settings.db_pool_timeout,
+    )
+
+
 @lru_cache
 def get_async_engine() -> AsyncEngine:
-    """Process-wide engine for the API."""
-    return create_async_engine(database_url(), pool_pre_ping=True)
+    """Process-wide engine for the API and the scheduler."""
+    return create_api_engine()
 
 
 @lru_cache

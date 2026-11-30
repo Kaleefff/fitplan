@@ -1,0 +1,19 @@
+Count,Message,Traceback,Nodes
+660,login failed for load-236@example.com: 500,"  File ""/opt/venv/lib/python3.14/site-packages/locust/user/users.py"", line 166, in run
+    self.on_start()
+    ~~~~~~~~~~~~~^^
+  File ""/mnt/loadtest/locustfile.py"", line 76, in on_start
+    self._login()
+    ~~~~~~~~~~~^^
+  File ""/mnt/loadtest/locustfile.py"", line 97, in _login
+    raise RuntimeError(f""login failed for {self.email}: {response.status_code}"")
+",local
+64,500 Server Error: Internal Server Error for url: http://backend:8000/api/v1/users/me/profile,"  File ""/opt/venv/lib/python3.14/site-packages/locust/user/users.py"", line 166, in run
+    self.on_start()
+    ~~~~~~~~~~~~~^^
+  File ""/mnt/loadtest/locustfile.py"", line 82, in on_start
+    profile.raise_for_status()
+    ~~~~~~~~~~~~~~~~~~~~~~~~^^
+  File ""/opt/venv/lib/python3.14/site-packages/requests/models.py"", line 1167, in raise_for_status
+    raise HTTPError(http_error_msg, response=self)
+",local

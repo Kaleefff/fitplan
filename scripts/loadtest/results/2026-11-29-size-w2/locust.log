@@ -1,0 +1,70 @@
+ Container fitplan-postgres Running 
+ Container fitplan-mongo Running 
+ Container fitplan-backend Running 
+ Container fitplan-mailpit Running 
+ Container fitplan-postgres Waiting 
+ Container fitplan-mongo Waiting 
+ Container fitplan-postgres Healthy 
+ Container fitplan-mongo Healthy 
+ Container fitplan-backend Waiting 
+ Container fitplan-backend Healthy 
+ Container fitplan-locust Creating 
+ Container fitplan-locust Created 
+[2026-11-29 20:43:25,109] 659a34aaf811/INFO/locust.main: Starting Locust 2.47.0
+[2026-11-29 20:43:25,116] 659a34aaf811/INFO/locust.main: Run time limit set to 350 seconds
+[2026-11-29 20:43:25,121] 659a34aaf811/INFO/locust.runners: Ramping to 500 users at a rate of 10.00 per second
+[2026-11-29 20:44:14,318] 659a34aaf811/INFO/locust.runners: All users spawned: {"AppSession": 500} (500 total users)
+[2026-11-29 20:44:14,318] 659a34aaf811/INFO/locust.runners: Resetting stats
+
+[2026-11-29 20:49:14,833] 659a34aaf811/INFO/locust.main: --run-time limit reached, shutting down
+[2026-11-29 20:49:14,962] 659a34aaf811/INFO/locust.main: Shutting down (exit code 1)
+Type     Name                                                                          # reqs      # fails |    Avg     Min     Max    Med |   req/s  failures/s
+--------|----------------------------------------------------------------------------|-------|-------------|-------|-------|-------|-------|--------|-----------
+GET      /analytics/charts/{metric}                                                       940     0(0.00%) |    239       8    3719     37 |    3.13        0.00
+GET      /analytics/summary                                                               967     0(0.00%) |    242      13    3541     33 |    3.22        0.00
+POST     /body-metrics                                                                    241     0(0.00%) |    223      16    2957     38 |    0.80        0.00
+GET      /diet-plans/active                                                              1435     1(0.07%) |    155       4    2607     19 |    4.77        0.00
+POST     /diet-plans/generate                                                             241     2(0.83%) |   3111      15   21108   1600 |    0.80        0.01
+GET      /exercises                                                                       714     0(0.00%) |    143       8    2615     20 |    2.38        0.00
+GET      /foods?q=                                                                        974     0(0.00%) |    142       8    2753     22 |    3.24        0.00
+POST     /nutrition-logs                                                                 1295     2(0.15%) |    246       8    3433     40 |    4.31        0.01
+GET      /nutrition/daily-summary                                                        2468     2(0.08%) |    207       8    3554     24 |    8.21        0.01
+GET      /nutrition/suggestions                                                           708     0(0.00%) |    357      28    5123     71 |    2.36        0.00
+GET      /sessions/next                                                                  2532     0(0.00%) |    224      11    3493     29 |    8.42        0.00
+GET      /training-plans/active                                                          1505     1(0.07%) |    159       9    2642     22 |    5.01        0.00
+POST     /training-plans/generate                                                         238     0(0.00%) |    247      27    3915     57 |    0.79        0.00
+POST     /workouts                                                                        493     0(0.00%) |    440      48    6153    130 |    1.64        0.00
+--------|----------------------------------------------------------------------------|-------|-------------|-------|-------|-------|-------|--------|-----------
+         Aggregated                                                                     14751     8(0.05%) |    264       4   21108     35 |   49.08        0.03
+
+Response time percentiles (approximated)
+Type     Name                                                                                  50%    66%    75%    80%    90%    95%    98%    99%  99.9% 99.99%   100% # reqs
+--------|--------------------------------------------------------------------------------|--------|------|------|------|------|------|------|------|------|------|------|------
+GET      /analytics/charts/{metric}                                                             37     97    180    260    640   1400   2200   2600   3700   3700   3700    940
+GET      /analytics/summary                                                                     33     88    180    260    700   1400   2100   2700   3500   3500   3500    967
+POST     /body-metrics                                                                          38     79    170    260    650   1200   2000   2600   3000   3000   3000    241
+GET      /diet-plans/active                                                                     19     49    100    170    440    950   1400   1900   2400   2600   2600   1435
+POST     /diet-plans/generate                                                                 1600   3000   4100   4900   7700  13000  14000  16000  21000  21000  21000    241
+GET      /exercises                                                                             20     44     90    140    400    860   1200   1700   2600   2600   2600    714
+GET      /foods?q=                                                                              22     48     94    140    390    790   1200   1800   2800   2800   2800    974
+POST     /nutrition-logs                                                                        40     96    200    290    720   1400   2200   2800   3100   3400   3400   1295
+GET      /nutrition/daily-summary                                                               24     56    120    200    540   1300   2200   2500   3500   3600   3600   2468
+GET      /nutrition/suggestions                                                                 71    160    290    460   1000   1900   3200   3400   5100   5100   5100    708
+GET      /sessions/next                                                                         29     77    160    240    610   1300   2400   2600   3400   3500   3500   2532
+GET      /training-plans/active                                                                 22     55    110    170    400    960   1500   1900   2400   2600   2600   1505
+POST     /training-plans/generate                                                               57    110    170    210    820   1200   1800   2000   3900   3900   3900    238
+POST     /workouts                                                                             130    240    410    520   1200   2100   3900   4500   6200   6200   6200    493
+--------|--------------------------------------------------------------------------------|--------|------|------|------|------|------|------|------|------|------|------|------
+         Aggregated                                                                             35     84    170    250    700   1400   2400   3000  12000  17000  21000  14751
+
+Error report
+# occurrences      Error                                                                                               
+------------------|---------------------------------------------------------------------------------------------------------------------------------------------
+2                  POST /diet-plans/generate: 0                                                                        
+1                  GET /diet-plans/active: 0                                                                           
+2                  GET /nutrition/daily-summary: 0                                                                     
+2                  POST /nutrition-logs: 0                                                                             
+1                  GET /training-plans/active: 0                                                                       
+------------------|---------------------------------------------------------------------------------------------------------------------------------------------
+
+

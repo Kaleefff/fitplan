@@ -1,0 +1,82 @@
+ Container fitplan-postgres Running 
+ Container fitplan-mongo Running 
+ Container fitplan-backend Running 
+ Container fitplan-mailpit Running 
+ Container fitplan-postgres Waiting 
+ Container fitplan-mongo Waiting 
+ Container fitplan-postgres Healthy 
+ Container fitplan-mongo Healthy 
+ Container fitplan-backend Waiting 
+ Container fitplan-backend Healthy 
+ Container fitplan-locust Creating 
+ Container fitplan-locust Created 
+[2026-11-29 22:11:03,466] 8825609bdb69/INFO/locust.main: Starting Locust 2.47.0
+[2026-11-29 22:11:03,474] 8825609bdb69/INFO/locust.main: Run time limit set to 950 seconds
+[2026-11-29 22:11:03,478] 8825609bdb69/INFO/locust.runners: Ramping to 500 users at a rate of 10.00 per second
+[2026-11-29 22:11:52,676] 8825609bdb69/INFO/locust.runners: All users spawned: {"AppSession": 500} (500 total users)
+[2026-11-29 22:11:52,676] 8825609bdb69/INFO/locust.runners: Resetting stats
+
+[2026-11-29 22:26:58,916] 8825609bdb69/INFO/locust.main: --run-time limit reached, shutting down
+[2026-11-29 22:26:59,044] 8825609bdb69/INFO/locust.main: Shutting down (exit code 1)
+Type     Name                                                                          # reqs      # fails |    Avg     Min     Max    Med |   req/s  failures/s
+--------|----------------------------------------------------------------------------|-------|-------------|-------|-------|-------|-------|--------|-----------
+GET      /analytics/charts/{metric}                                                      3077    12(0.39%) |     22       6     963     15 |    3.40        0.01
+GET      /analytics/summary                                                              2977     9(0.30%) |     23      11    1109     16 |    3.29        0.01
+POST     /auth/refresh                                                                    500     0(0.00%) |     18       9     116     13 |    0.55        0.00
+POST     /body-metrics                                                                    762     6(0.79%) |     28      13     619     22 |    0.84        0.01
+GET      /diet-plans/active                                                              4373    23(0.53%) |     13       1     409      9 |    4.83        0.03
+POST     /diet-plans/generate                                                             703     1(0.14%) |    883     103    9857    540 |    0.78        0.00
+GET      /exercises                                                                      2231     3(0.13%) |     13       7    1109     10 |    2.46        0.00
+GET      /foods?q=                                                                       3069     5(0.16%) |     14       7     400     11 |    3.39        0.01
+POST     /nutrition-logs                                                                 3689    15(0.41%) |     26      11    1060     20 |    4.07        0.02
+GET      /nutrition/daily-summary                                                        7395    19(0.26%) |     15       7     449     11 |    8.16        0.02
+GET      /nutrition/suggestions                                                          2273    12(0.53%) |     45      24    1109     31 |    2.51        0.01
+GET      /sessions/next                                                                  7947    21(0.26%) |     19       9     806     13 |    8.77        0.02
+GET      /training-plans/active                                                          4409     7(0.16%) |     15       7    3757     10 |    4.87        0.01
+POST     /training-plans/generate                                                         777     3(0.39%) |     43      24     931     35 |    0.86        0.00
+POST     /workouts                                                                       1543     3(0.19%) |     74      35     887     59 |    1.70        0.00
+--------|----------------------------------------------------------------------------|-------|-------------|-------|-------|-------|-------|--------|-----------
+         Aggregated                                                                     45725   139(0.30%) |     35       1    9857     14 |   50.46        0.15
+
+Response time percentiles (approximated)
+Type     Name                                                                                  50%    66%    75%    80%    90%    95%    98%    99%  99.9% 99.99%   100% # reqs
+--------|--------------------------------------------------------------------------------|--------|------|------|------|------|------|------|------|------|------|------|------
+GET      /analytics/charts/{metric}                                                             15     17     19     20     37     55     83    110    830    960    960   3077
+GET      /analytics/summary                                                                     16     18     20     22     46     61     84    100    830   1100   1100   2977
+POST     /auth/refresh                                                                          13     19     22     23     32     42     57     68    120    120    120    500
+POST     /body-metrics                                                                          22     26     28     30     53     66     86    110    620    620    620    762
+GET      /diet-plans/active                                                                      9     10     11     12     23     32     45     69    210    410    410   4373
+POST     /diet-plans/generate                                                                  540    920   1100   1300   1800   2500   4200   5600   9900   9900   9900    703
+GET      /exercises                                                                             10     11     12     13     22     31     41     55    210   1100   1100   2231
+GET      /foods?q=                                                                              11     12     13     14     24     32     41     56    140    400    400   3069
+POST     /nutrition-logs                                                                        20     25     26     27     46     65     90    110    350   1100   1100   3689
+GET      /nutrition/daily-summary                                                               11     12     14     15     30     42     56     76    190    450    450   7395
+GET      /nutrition/suggestions                                                                 31     34     38     46     95    120    140    170    850   1100   1100   2273
+GET      /sessions/next                                                                         13     14     16     18     37     52     69     88    290    810    810   7947
+GET      /training-plans/active                                                                 10     12     13     14     28     38     51     73    310   3800   3800   4409
+POST     /training-plans/generate                                                               35     38     41     43     75    100    120    140    930    930    930    777
+POST     /workouts                                                                              59     65     70     75    120    190    230    270    610    890    890   1543
+--------|--------------------------------------------------------------------------------|--------|------|------|------|------|------|------|------|------|------|------|------
+         Aggregated                                                                             14     17     24     28     48     69    150    400   2200   5900   9900  45725
+
+Error report
+# occurrences      Error                                                                                               
+------------------|---------------------------------------------------------------------------------------------------------------------------------------------
+1                  GET /diet-plans/active: 0 ConnectionError(ProtocolError('Connection aborted.', ConnectionResetError(104, 'Connection reset by peer')))
+12                 GET /nutrition/suggestions: 0 ConnectionError(ProtocolError('Connection aborted.', RemoteDisconnected('Remote end closed connection without response')))
+3                  GET /exercises: 0 ConnectionError(ProtocolError('Connection aborted.', RemoteDisconnected('Remote end closed connection without response')))
+9                  GET /analytics/summary: 0 ConnectionError(ProtocolError('Connection aborted.', RemoteDisconnected('Remote end closed connection without response')))
+22                 GET /diet-plans/active: 0 ConnectionError(ProtocolError('Connection aborted.', RemoteDisconnected('Remote end closed connection without response')))
+12                 GET /analytics/charts/{metric}: 0 ConnectionError(ProtocolError('Connection aborted.', RemoteDisconnected('Remote end closed connection without response')))
+5                  GET /foods?q=: 0 ConnectionError(ProtocolError('Connection aborted.', RemoteDisconnected('Remote end closed connection without response')))
+15                 POST /nutrition-logs: 0 ConnectionError(ProtocolError('Connection aborted.', RemoteDisconnected('Remote end closed connection without response')))
+6                  POST /body-metrics: 0 ConnectionError(ProtocolError('Connection aborted.', RemoteDisconnected('Remote end closed connection without response')))
+7                  GET /training-plans/active: 0 ConnectionError(ProtocolError('Connection aborted.', RemoteDisconnected('Remote end closed connection without response')))
+21                 GET /sessions/next: 0 ConnectionError(ProtocolError('Connection aborted.', RemoteDisconnected('Remote end closed connection without response')))
+19                 GET /nutrition/daily-summary: 0 ConnectionError(ProtocolError('Connection aborted.', RemoteDisconnected('Remote end closed connection without response')))
+3                  POST /training-plans/generate: 0 ConnectionError(ProtocolError('Connection aborted.', RemoteDisconnected('Remote end closed connection without response')))
+1                  POST /diet-plans/generate: 0 ConnectionError(ProtocolError('Connection aborted.', RemoteDisconnected('Remote end closed connection without response')))
+3                  POST /workouts: 0 ConnectionError(ProtocolError('Connection aborted.', RemoteDisconnected('Remote end closed connection without response')))
+------------------|---------------------------------------------------------------------------------------------------------------------------------------------
+
+

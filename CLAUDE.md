@@ -59,5 +59,6 @@ Code and tests green in CI; linters clean; OpenAPI conformance (backend contract
 - Apply schema migrations: `cd backend && uv run alembic upgrade head`
 - Load reference data (after migrations): `cd backend && uv run python -m app.db.seed`
 - Load the demo users (after the reference data; replaces only demo-<slug>@example.com): `cd backend && uv run python -m app.db.demo_seed`
+- Load the T-04 load-test users (after the reference data; replaces only load-NNN@example.com): `cd backend && uv run python -m app.db.load_seed --users 500 --weeks 7`
 - Reset local data (deletes it): `docker compose down -v && docker compose up -d`, then apply the migrations and load the seed again
 - Setup and troubleshooting: `docs/instructions/setup.md`

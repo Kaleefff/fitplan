@@ -22,6 +22,8 @@ Thumbs.db
 
 # D-05 evaluation photos: not committed (privacy, licences, size); shared on the team Drive
 ai-service/eval/photos/
+# T-04 full-resolution phone photos for the 4G photo probe: same rules
+ai-service/eval/photos_fullres/
 
 # Database dumps
 backups/

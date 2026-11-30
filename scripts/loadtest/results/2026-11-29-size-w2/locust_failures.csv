@@ -1,0 +1,6 @@
+Method,Name,Error,Occurrences,First Seen,Last Seen
+POST,/diet-plans/generate,CatchResponseError('0 '),2,2026-11-29T20:45:28Z,2026-11-29T20:48:26Z
+GET,/training-plans/active,CatchResponseError('0 '),1,2026-11-29T20:47:15Z,2026-11-29T20:47:15Z
+POST,/nutrition-logs,CatchResponseError('0 '),2,2026-11-29T20:45:54Z,2026-11-29T20:46:01Z
+GET,/diet-plans/active,CatchResponseError('0 '),1,2026-11-29T20:45:43Z,2026-11-29T20:45:43Z
+GET,/nutrition/daily-summary,CatchResponseError('0 '),2,2026-11-29T20:45:54Z,2026-11-29T20:45:55Z
