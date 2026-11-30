@@ -114,6 +114,105 @@ docker compose up -d
 cd backend && uv run alembic upgrade head
 ```
 
+## Production-like stack (Z-01)
+
+The same services behind a TLS reverse proxy, with secrets outside the repository and a daily backup. It is meant for the demo server and the release build (Z-02), not for development: the dev stack above stays as it is, and both can run side by side.
+
+`docker-compose.prod.yml` is an override of `docker-compose.yml`, used only through `scripts/prod.sh` (Git Bash on Windows). It is the production profile: Compose profiles cannot remove published ports, an override can. It runs as its own Compose project, `fitplan-prod`, so its containers, volumes and network are separate from dev, and `scripts/prod.sh down -v` never deletes dev data.
+
+What changes compared with dev:
+
+- Only the proxy (nginx) publishes a port: HTTPS on `HTTPS_PORT` (default 443). Nothing listens on plain HTTP. PostgreSQL, MongoDB, the backend, ai-service and Mailpit are reachable only inside the compose network.
+- The proxy allows TLS 1.2 and 1.3 only, sends HSTS once on every response, limits bodies to 10 MB (the backend still enforces 1 MiB and 9 MiB on the photo upload), and is the hard rate limit of the auth routes (`api-rules.md`): register, login, forgot password and `POST /users/me/{email,password,delete}`, 30 per minute per client IP with a burst of 10, then 429 `rate_limited` with `Retry-After: 60`. The app's own limit (10 per 60 s) normally answers first.
+- The backend trusts `X-Forwarded-For` only from the proxy's fixed address (`FORWARDED_ALLOW_IPS`), so the rate limits see the client's IP. On Docker Desktop (Windows, macOS) every client on the host or the LAN reaches the proxy from Docker's gateway, so all of them share one IP in both limits; on a Linux host the real client IPs come through.
+- A one-shot `migrate` service applies the migrations and loads the reference data before the backend and the scheduler start, so a clean instance comes up complete.
+- Mailpit is an internal SMTP sink only; password reset mail is not delivered anywhere (`questions.md` [Z-01] smtp-prod).
+- A `backup` service writes a database dump and a photo archive every day.
+
+### Prerequisites
+
+- Docker and Git Bash (Windows), as for the dev stack; `openssl` comes with Git for Windows.
+- Port 443 free on the host, or set `HTTPS_PORT` in the env file. For a phone on the LAN, the host firewall must allow inbound TCP on that port.
+
+### The secrets folder
+
+Everything secret lives in one folder outside the repository, by default `../fitplan-secrets` next to the repo folder:
+
+```text
+fitplan-secrets/
+├── prod.env           every variable of .env.example with its own strong values, plus the Z-01 ones
+└── tls/
+    ├── fullchain.pem  certificate (and chain)
+    └── privkey.pem    private key
+```
+
+Another place works too: `export FITPLAN_ENV_FILE=/path/to/prod.env`; `tls/` is always next to that file. Create `prod.env` from `.env.example` and set at least `POSTGRES_PASSWORD`, `MONGO_PASSWORD` and `JWT_SECRET` (for each: `python -c "import secrets; print(secrets.token_urlsafe(48))"`) and `GEMINI_API_KEY`. The Z-01 variables (`SITE_HOST`, `HTTPS_PORT`, `BACKUP_DIR`, `BACKUP_INTERVAL_HOURS`, `BACKUP_KEEP`) are described at the end of `.env.example`. The host and port lines of `.env.example` (`POSTGRES_HOST=localhost` and so on) may stay: compose sets the container addresses itself.
+
+`scripts/prod.sh up` runs `scripts/check_prod_env.sh` first. It stops with a message when the file is missing or inside the repository, `tls/` is incomplete, a database name, user or password is empty, a password is the placeholder `X`, or `JWT_SECRET` is shorter than 32 bytes; an empty `GEMINI_API_KEY` is only a warning (photo analysis then answers 503). It never prints a value. Keep a copy of the secrets folder somewhere safe: the backups do not contain it.
+
+### Certificate
+
+```bash
+scripts/gen_cert.sh 192.168.1.50      # the LAN IP (or host name) the phone uses; default $SITE_HOST
+```
+
+It writes a self-signed certificate (825 days, valid for `localhost`, `127.0.0.1` and the given host) to `tls/`, and refuses to overwrite an existing one unless `--force` is given. A server with a real domain puts its own certificate (for example Let's Encrypt) at the same two paths instead. An Android release build does not trust a self-signed certificate (`questions.md` [Z-02] self-signed-cert).
+
+### Commands
+
+| Command                                   | What it does                                                                         |
+| ----------------------------------------- | ------------------------------------------------------------------------------------ |
+| `scripts/prod.sh up`                      | Check the env file, build and start the stack                                        |
+| `scripts/prod.sh ps`                      | Status; all services `healthy`, `migrate` `Exited (0)`, the scheduler without health |
+| `scripts/prod.sh logs [-f] [service]`     | Logs, e.g. `logs -f proxy`                                                           |
+| `scripts/prod.sh down`                    | Remove the containers; data is kept in the `fitplan-prod_*` volumes                  |
+| `scripts/prod.sh down -v`                 | Remove the containers **and all production data** (backups in `BACKUP_DIR` stay)    |
+| `scripts/prod.sh backup`                  | One backup now                                                                       |
+| `scripts/prod.sh restore-test [dump]`     | Restore a backup into a throwaway database and compare it with the live data         |
+| `scripts/prod.sh compose <args>`          | Any other `docker compose` command on this stack                                     |
+
+Check it: `curl -sk https://localhost/api/v1/health` answers with `postgres` and `mongo` `ok`, and `curl http://localhost:8000/api/v1/health` cannot connect (while the dev stack is stopped). The demo users load with `scripts/prod.sh compose run --rm migrate python -m app.db.demo_seed`. The API documentation stays at `/api/v1/docs` (`questions.md` [Z-01] api-docs-prod).
+
+The phone reaches the stack at `https://<LAN IP>/api/v1`: set `EXPO_PUBLIC_API_URL=https://192.168.1.50/api/v1` in `mobile/.env` (the IP must be in the certificate, see above).
+
+### Backups
+
+The `backup` service (`scripts/backup/pg_backup.sh`) writes one pair every `BACKUP_INTERVAL_HOURS` (default 24) into `BACKUP_DIR` (default `./backups`, which git ignores):
+
+- `fitplan_<UTC yyyymmddTHHMMSSZ>.dump`: `pg_dump -Fc --no-owner` of the database, checked with `pg_restore --list` before it gets its name;
+- `photos_<same stamp>.tar.gz`: the meal photos (the `photo_data` volume), which are kept until account deletion and are not in the database.
+
+The newest `BACKUP_KEEP` pairs (default 7) are kept; older ones are deleted only after a new pair has succeeded, and a failed run deletes nothing. A backup is due an interval after the newest one, so restarting the stack does not add backups. Each run logs one line (`scripts/prod.sh logs backup`), and the service is unhealthy when the last run failed or the newest backup is older than the interval plus an hour. In real use put `BACKUP_DIR` on another disk (an absolute path in `prod.env`, e.g. `BACKUP_DIR=E:/fitplan-backups`), since a backup on the same disk is lost with it. On a Linux host the files belong to root with mode 600; they hold personal data.
+
+Not backed up: MongoDB, which only holds the 6-hour buffer of unconfirmed photo recognitions (`docs/database/mongo_buffer.md`); a restore loses at most the recognitions in progress, and users take the photo again. The secrets folder is not backed up either (see above).
+
+### Restore test
+
+```bash
+scripts/prod.sh backup
+scripts/prod.sh restore-test        # or: restore-test fitplan_<stamp>.dump, or a path to a dump
+```
+
+It restores the dump into a throwaway `postgres:17` container (no network, no volume, removed afterwards) with `pg_restore --exit-on-error`, then compares it with the live database: the same `alembic_version`, the same tables, and the exact row count of every table; it also unpacks the photo archive and compares the file count with the live photos. It prints a table of the checks and ends with `restore test: PASS` (exit 0) or `FAIL` (exit 1). It compares with live data, so run it right after a backup while nobody changes data. It never writes to the live stack.
+
+### Restoring production from a backup
+
+There is no script for this on purpose: it replaces the live data. From the repository root, with the stamp of the backup to restore and `BACKUP_DIR` at its default:
+
+```bash
+scripts/prod.sh compose stop backend scheduler backup
+# the database: drops and recreates every object of the dump
+scripts/prod.sh compose exec -T postgres sh -c \
+  'pg_restore --clean --if-exists --no-owner --exit-on-error -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+  < backups/fitplan_<stamp>.dump
+# the photos: unpacked over the photo volume
+scripts/prod.sh compose run --rm --no-deps -T --entrypoint sh backend \
+  -c 'tar -xzf - -C /data/photos' < backups/photos_<stamp>.tar.gz
+scripts/prod.sh up
+```
+
+`scripts/prod.sh up` runs the migrations again, which brings an older backup up to the current schema. Photos uploaded after the backup stay in the volume; the cleanup job removes the ones no row references. Then `scripts/prod.sh restore-test fitplan_<stamp>.dump` should pass.
+
 ## Git workflow
 
 - Never commit to `main`; it is protected.

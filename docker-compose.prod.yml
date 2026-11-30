@@ -1,0 +1,140 @@
+# Z-01: production-like stack, an override of docker-compose.yml. Run it only through
+# scripts/prod.sh, which checks the env file and passes it as --env-file
+# (docs/instructions/setup.md "Production-like stack (Z-01)"). Compose profiles cannot
+# remove published ports, so this override is the production profile.
+#
+# Its own project: containers, volumes and network are separate from the dev stack, so
+# both can exist side by side and `scripts/prod.sh down -v` never touches dev data.
+#
+# Only the proxy publishes a port (HTTPS). The databases, the backend, ai-service and
+# Mailpit are reachable from inside the compose network only.
+name: fitplan-prod
+
+services:
+  postgres:
+    container_name: !reset null
+    ports: !reset []
+
+  mongo:
+    container_name: !reset null
+    ports: !reset []
+
+  # One-shot: schema and reference data, so a clean instance comes up complete. The image
+  # has no database/seed/, so the loader reads it from a read-only mount (seed.py looks in
+  # /database/seed inside the container).
+  migrate:
+    build: ./backend
+    command: ["sh", "-c", "alembic upgrade head && python -m app.db.seed"]
+    restart: "no"
+    # the image's HEALTHCHECK probes the API on :8000, which this service does not run
+    healthcheck:
+      disable: true
+    env_file:
+      - ${FITPLAN_ENV_FILE:?run the production stack with scripts/prod.sh}
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      # only ai-service holds the Gemini key (D25)
+      GEMINI_API_KEY: ""
+    volumes:
+      - ./database/seed:/database/seed:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Every service that reads the repo .env in dev reads the env file outside the repository
+  # instead (FITPLAN_ENV_FILE, set by scripts/prod.sh), so prod does not need the repo .env.
+  backend:
+    container_name: !reset null
+    env_file: !override
+      - ${FITPLAN_ENV_FILE:?run the production stack with scripts/prod.sh}
+    environment:
+      # uvicorn --proxy-headers trusts X-Forwarded-For from this address only (the proxy
+      # below); without it every user would share the proxy's IP in the auth rate limit
+      FORWARDED_ALLOW_IPS: 172.30.57.10
+    ports: !reset []
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  scheduler:
+    container_name: !reset null
+    env_file: !override
+      - ${FITPLAN_ENV_FILE:?run the production stack with scripts/prod.sh}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  ai-service:
+    container_name: !reset null
+
+  # Internal SMTP sink only: the backend sends to mailpit:1025, the web UI is not published
+  # (questions.md [Z-01] smtp-prod)
+  mailpit:
+    container_name: !reset null
+    ports: !reset []
+
+  # TLS reverse proxy (deploy/nginx/default.conf): HTTPS only, HSTS, the hard auth rate
+  # limit. Port 80 is not published: there is nothing on plain HTTP.
+  proxy:
+    image: nginx:1.30.8-alpine
+    restart: unless-stopped
+    ports:
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - ./deploy/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      # fullchain.pem and privkey.pem from scripts/gen_cert.sh, or a real certificate
+      - ${FITPLAN_SECRETS_DIR:?run the production stack with scripts/prod.sh}/tls:/etc/nginx/tls:ro
+    networks:
+      default:
+        # fixed, so the backend can trust it alone (FORWARDED_ALLOW_IPS)
+        ipv4_address: 172.30.57.10
+    healthcheck:
+      test: ["CMD", "curl", "-fsk", "-o", "/dev/null", "https://127.0.0.1/api/v1/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  # pg_dump and photo archive into BACKUP_DIR (scripts/backup/pg_backup.sh): a pair every
+  # BACKUP_INTERVAL_HOURS, the newest BACKUP_KEEP pairs kept. `scripts/prod.sh backup` runs
+  # one now. Only the database login comes in, not the whole env file.
+  backup:
+    image: postgres:17
+    restart: unless-stopped
+    entrypoint: ["bash", "/scripts/pg_backup.sh"]
+    command: ["loop"]
+    environment:
+      PGHOST: postgres
+      PGPORT: 5432
+      PGDATABASE: ${POSTGRES_DB}
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      BACKUP_INTERVAL_HOURS: ${BACKUP_INTERVAL_HOURS:-24}
+      BACKUP_KEEP: ${BACKUP_KEEP:-7}
+    volumes:
+      - ./scripts/backup:/scripts:ro
+      - photo_data:/photos:ro
+      - ${BACKUP_DIR:-./backups}:/backups
+    # the image declares a data VOLUME this service never uses; keep it off the disk
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "bash", "/scripts/pg_backup.sh", "health"]
+      interval: 60s
+      timeout: 10s
+      start_period: 10m
+      retries: 2
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+networks:
+  default:
+    ipam:
+      config:
+        # fixed for the proxy address above; change both if it clashes with a local network
+        - subnet: 172.30.57.0/24
