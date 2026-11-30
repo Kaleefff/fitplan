@@ -94,8 +94,34 @@ jobs:
             exit 1
           fi
 
+      # T-01: coverage is reported, no minimum (questions.md [T-01] coverage-threshold)
       - name: Tests
-        run: uv run pytest -q -rs
+        # sys.monitoring tracer (Python 3.12+); the default tracer pushed the 3 s p95
+        # plan-generation test (NFR-PERF) over its limit
+        env:
+          COVERAGE_CORE: sysmon
+        run: >-
+          uv run --with "pytest-cov==7.1.0" pytest -q -rs
+          --cov=app --cov-report=term-missing:skip-covered --cov-report=xml
+
+      - name: Coverage summary
+        if: always() && hashFiles('backend/coverage.xml') != ''
+        run: |
+          python3 - <<'EOF' >> "$GITHUB_STEP_SUMMARY"
+          import xml.etree.ElementTree as ET
+          root = ET.parse("coverage.xml").getroot()
+          rate = float(root.get("line-rate")) * 100
+          covered, valid = root.get("lines-covered"), root.get("lines-valid")
+          print(f"Backend coverage: {rate:.1f} % of lines ({covered}/{valid})")
+          EOF
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: backend-coverage
+          path: backend/coverage.xml
+          retention-days: 14
 
   ai-service:
     name: ai-service (ruff, pytest)
@@ -125,8 +151,33 @@ jobs:
       - name: Format
         run: uv run ruff format --check .
 
+      # T-01: coverage of the source package app/ only, reported with no minimum
       - name: Tests
-        run: uv run pytest -q -rs
+        # same tracer as the backend job, so both report the same way
+        env:
+          COVERAGE_CORE: sysmon
+        run: >-
+          uv run --with "pytest-cov==7.1.0" pytest -q -rs
+          --cov=app --cov-report=term-missing:skip-covered --cov-report=xml
+
+      - name: Coverage summary
+        if: always() && hashFiles('ai-service/coverage.xml') != ''
+        run: |
+          python3 - <<'EOF' >> "$GITHUB_STEP_SUMMARY"
+          import xml.etree.ElementTree as ET
+          root = ET.parse("coverage.xml").getroot()
+          rate = float(root.get("line-rate")) * 100
+          covered, valid = root.get("lines-covered"), root.get("lines-valid")
+          print(f"ai-service coverage: {rate:.1f} % of lines ({covered}/{valid})")
+          EOF
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ai-service-coverage
+          path: ai-service/coverage.xml
+          retention-days: 14
 
   mobile:
     name: Mobile (lint, types, tests, API types)
@@ -155,9 +206,80 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      # T-01: Jest's default reporters (lcov.info, clover.xml, HTML) go to coverage/; no minimum
       - name: Tests
-        run: npm test -- --ci
+        run: npm run test:coverage -- --ci
+
+      - name: Coverage summary
+        if: always() && hashFiles('mobile/coverage/lcov.info') != ''
+        run: |
+          awk -F: '/^LF:/ { found += $2 } /^LH:/ { hit += $2 }
+            END { printf "Mobile coverage: %.1f %% of lines (%d/%d)\n",
+                  found ? 100 * hit / found : 0, hit, found }' \
+            coverage/lcov.info >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: mobile-coverage
+          path: mobile/coverage/
+          retention-days: 14
 
       # generated types must match docs/api/openapi.yaml (definition of done)
       - name: API types up to date
         run: npm run api:check
+
+  # T-01, NFR-SEC: known vulnerabilities in the locked dependencies; no services, no needs.
+  # Every audit step runs even after an earlier one fails, so one run lists all findings.
+  # An ignored finding is an --ignore-vuln <ID> on its line, with a comment giving the reason
+  # and the date (questions.md [T-01]). None today.
+  dependency-audit:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: "0.9.5"
+          enable-cache: true
+          cache-dependency-glob: |
+            backend/uv.lock
+            ai-service/uv.lock
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      # runtime and dev groups exactly as locked (hashed pins, so pip is not needed);
+      # fails on any known vulnerability
+      - name: pip-audit backend
+        if: ${{ !cancelled() }}
+        working-directory: backend
+        run: |
+          uv export --frozen --no-emit-project --format requirements-txt \
+            > "$RUNNER_TEMP/backend-requirements.txt"
+          uvx "pip-audit==2.10.1" -r "$RUNNER_TEMP/backend-requirements.txt" --disable-pip --strict
+
+      - name: pip-audit ai-service
+        if: ${{ !cancelled() }}
+        working-directory: ai-service
+        run: |
+          uv export --frozen --no-emit-project --format requirements-txt \
+            > "$RUNNER_TEMP/ai-service-requirements.txt"
+          uvx "pip-audit==2.10.1" -r "$RUNNER_TEMP/ai-service-requirements.txt" --disable-pip --strict
+
+      # production dependencies from package-lock.json; fails on high and critical
+      - name: npm audit (production, high and critical)
+        if: ${{ !cancelled() }}
+        working-directory: mobile
+        run: npm audit --omit=dev --audit-level=high
+
+      # every finding, dev and moderate included, listed for review; never fails the job
+      - name: npm audit (all, report only)
+        if: ${{ !cancelled() }}
+        working-directory: mobile
+        run: npm audit || true
