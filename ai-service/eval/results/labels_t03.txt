@@ -1,0 +1,510 @@
+# T-03: the recognition labels in the order production sends them to ai-service
+# (backend recognition_store.active_labels). evaluate.py --labels-file sends them in this order.
+# Dumped on 2026-11-30 from the local database (postgres:17, collation en_US.utf8, alembic
+# 0006 (0007 adds only sync indexes), reference seed of database/seed/food_item.csv) with:
+#   SELECT recognition_label FROM food_item
+#   WHERE is_active AND recognition_label IS NOT NULL ORDER BY recognition_label
+alaska pollock, baked
+almond butter
+almond milk, unsweetened
+almonds
+almond yogurt
+amaranth, cooked
+apple
+apple juice
+apple pie
+applesauce, unsweetened
+apricots
+artichoke, boiled
+arugula
+asparagus, boiled
+avocado
+bacon, pan-fried
+bagel, plain
+baguette
+baked beans
+baklava
+banana
+banana chips
+barbecue sauce
+bean burrito
+bean sprouts
+beef and rice
+beef and vegetable stir-fry
+beef chuck, braised
+beef eye of round, roasted
+beef jerky
+beef liver, pan-fried
+beef rib eye steak, grilled
+beef sirloin steak, grilled
+beef stew
+beef tenderloin steak, grilled
+beetroot, boiled
+beet soup (borscht)
+black beans, boiled
+blackberries
+blackcurrants
+black olives
+black tea
+blood sausage
+blueberries
+blueberries, frozen
+blueberry muffin
+blue cheese
+bok choy, boiled
+bran flakes
+brazil nuts
+breadcrumbs
+breaded pork cutlet
+brie
+broad beans, boiled
+broccoli, boiled
+broccoli, raw
+brownie
+brown rice, cooked
+brussels sprouts, boiled
+buckwheat groats, cooked
+buckwheat groats, dry
+bulgur, cooked
+burger bun
+butter
+butter cookies
+buttermilk
+butternut squash, baked
+butter, unsalted
+cabbage soup
+caesar dressing
+caffe latte, nonfat milk
+camembert
+cantaloupe melon
+cappuccino
+carp, baked
+carrot cake
+carrots, boiled
+carrots, raw
+cashew butter
+cashews
+catfish, baked
+cauliflower, boiled
+celeriac, raw
+celery stalks
+cheddar
+cheeseburger
+cheesecake
+cheese ravioli in tomato sauce
+chia seeds
+chicken breast, roasted
+chicken breast with skin, roasted
+chicken caesar salad, no dressing
+chicken curry with rice
+chicken drumstick, roasted
+chicken gizzards, simmered
+chicken liver, simmered
+chicken noodle soup
+chicken nuggets
+chicken quesadilla
+chicken thigh, roasted
+chicken wings, roasted
+chicken with rice and vegetables in soy sauce
+chickpeas, boiled
+chili con carne
+chinese cabbage
+chocolate cake
+chocolate chip cookies
+chocolate hazelnut spread
+chocolate milk
+chocolate pudding
+clam chowder
+clams, cooked
+clementine
+club sandwich
+coconut drink
+coconut milk, canned
+coconut oil
+coconut water
+coconut yogurt
+cod, baked
+coffee, black
+cola
+cola, diet
+coleslaw
+corn flakes
+corn grits (polenta), cooked
+corn tortilla
+cottage cheese, full fat
+cottage cheese, low fat
+cottage cheese, nonfat
+couscous, cooked
+crab, cooked
+cranberries, fresh
+cranberry juice drink
+cream cheese
+cream of mushroom soup
+crepes
+croissant
+cucumber, raw
+dark chocolate 70-85%
+desiccated coconut
+deviled eggs
+dried apples
+dried apricots
+dried cranberries
+dried figs
+dried mango
+drinking yogurt
+duck, roasted
+edam
+edamame
+egg bread (challah)
+egg noodles, cooked
+eggplant, boiled
+eggs benedict
+eggs, boiled
+eggs, fried
+eggs, poached
+eggs, scrambled
+egg whites, cooked
+emmental (swiss cheese)
+energy drink
+english muffin
+espresso
+extra lean ground beef, cooked
+falafel
+fennel, raw
+feta
+figs, fresh
+fish sticks
+flaxseed
+flaxseed oil
+flounder, baked
+frankfurters
+french fries, oven-baked
+french onion soup
+french toast
+fried chicken, battered
+fried cod
+fried rice
+frozen yogurt
+fruit jelly dessert
+fruit smoothie
+fruit yogurt, low fat
+garlic
+ghee
+ginger ale
+glazed doughnut
+gluten-free bread
+goat cheese, soft
+goat milk
+gooseberries
+gouda
+goulash
+granola
+granola bar
+grapefruit
+grape juice
+grapes
+greek salad, no dressing
+greek yogurt, plain, low fat
+greek yogurt, plain, nonfat
+greek yogurt, plain, whole milk
+green beans, boiled
+green bell pepper, raw
+green leaf lettuce
+green olives
+green peas, boiled
+green tea
+grilled cheese sandwich
+ground beef 80/20, cooked
+ground chicken, cooked
+ground lamb, cooked
+ground pork, cooked
+ground turkey, cooked
+ground veal, cooked
+guacamole
+gummy candies
+gyro (kebab) in pita
+haddock, baked
+halibut, baked
+halva
+hamburger
+ham, extra lean
+ham sandwich
+ham, sliced
+hard candies
+hazelnuts
+heavy cream
+hemp seeds
+hoisin sauce
+honey
+horseradish
+hot chocolate
+hot dog
+hot sauce
+hummus
+iceberg lettuce
+ice cream, chocolate
+ice cream, vanilla
+instant oatmeal, with water
+italian dressing
+jam
+kaiser roll
+kale, raw
+kefir
+ketchup
+kiwi
+kohlrabi, raw
+lamb leg, roasted
+lard
+lasagna with meat
+lean ground beef, cooked
+leek, raw
+lemonade
+lemon juice
+lemon-lime soda
+lentil curry (dal)
+lentils, boiled
+lentil soup
+liver pate
+lobster, cooked
+lychee
+macadamia nuts
+macaroni and cheese
+mackerel, baked
+mandarin
+mango
+maple syrup
+margarine
+marshmallows
+mashed potatoes
+mayonnaise
+mayonnaise, light
+meatballs in sauce
+medjool dates
+milk, 1%
+milk, 2%
+milk chocolate
+milk, lactose-free
+milk, skim
+milk, whole
+millet, cooked
+miso soup
+mixed nuts, roasted
+mixed vegetables, frozen, boiled
+monterey jack
+mozzarella, part skim
+mozzarella, whole milk
+muesli
+multigrain bread
+mushrooms, cooked
+mushrooms, raw
+mussels, cooked
+mustard
+naan
+nachos with cheese
+natural yogurt, low fat
+natural yogurt, nonfat
+natural yogurt, whole milk
+nectarine
+oat drink
+oatmeal bread
+oatmeal, cooked with water
+oatmeal cookies
+oatmeal with milk
+olive oil
+omelette, plain
+onion, boiled
+onion, raw
+orange
+orange juice
+oysters, raw
+pad thai
+paella
+pancakes
+papaya
+parboiled rice, cooked
+parmesan
+parsnip, boiled
+pasta, cooked
+pasta, dry
+pasta with meat sauce (bolognese)
+pasta with vegetables
+peach
+peaches, canned in juice
+peanut butter
+peanuts, roasted
+pear
+pearl barley, cooked
+pecans
+perch, baked
+persimmon
+pesto
+pho with beef
+pickled cucumber
+pickled herring
+pierogi
+pike, baked
+pineapple
+pine nuts
+pinto beans, boiled
+pistachios
+pita, white
+pita, whole wheat
+pizza, cheese
+pizza, pepperoni
+plums
+polish sausage (kielbasa)
+pomegranate
+popcorn, air-popped
+pork loin chop, cooked
+pork shoulder, roasted
+pork spareribs, braised
+pork tenderloin, roasted
+potato chips
+potatoes, baked
+potatoes, boiled
+potato gnocchi
+potato pancakes
+potato salad
+pretzels
+protein bar
+provolone
+prunes
+pumpernickel
+pumpkin, boiled
+pumpkin seeds
+quinoa, cooked
+rabbit, roasted
+radishes
+rainbow trout, baked
+raisin bread
+raisins
+ramen noodle soup
+ranch dressing
+rapeseed oil
+raspberries
+raspberries, frozen
+red bell pepper, raw
+red cabbage, raw
+redcurrants
+red kidney beans, boiled
+rice and beans
+rice cakes
+rice drink
+rice noodles, cooked
+ricotta, part skim
+ricotta, whole milk
+risotto with vegetables
+rolled oats
+romaine lettuce
+rye bread
+rye crispbread
+rye flour
+salami
+salmon, baked
+salmon, canned
+salsa
+saltine crackers
+samosa
+sardines, canned in oil
+sauerkraut
+scallops, cooked
+sea bass, baked
+semolina porridge
+sesame seeds
+shepherd's pie
+short-grain rice, cooked
+shrimp, cooked
+smoked herring (kipper)
+smoked salmon
+snow peas
+soba noodles, cooked
+sour cherries
+sour cream
+soybeans, boiled
+soy milk, sweetened
+soy milk, unsweetened
+soy protein powder
+soy sauce
+soy yogurt
+spelt, cooked
+spinach, boiled
+spinach, raw
+split peas, boiled
+split pea soup
+sponge cake
+sports drink
+squid, fried
+steamed dumplings
+sticky rice, cooked
+stir-fried vegetables
+strawberries
+stuffed cabbage rolls
+stuffed peppers
+sugar
+sunflower oil
+sunflower seeds
+surimi (crab sticks)
+sushi
+sweet and sour sauce
+sweet cherries
+sweet corn, canned
+sweet potato, baked
+swiss chard, raw
+tacos with beef
+tahini
+tempeh, cooked
+teriyaki sauce
+textured vegetable protein, dry
+tilapia, baked
+tiramisu
+tofu, extra firm
+tofu, firm
+tofu, fried
+tofu, silken
+tomatoes, canned
+tomatoes, raw
+tomato juice
+tomato pasta sauce
+tomato puree (passata)
+tomato soup
+tortilla chips
+trail mix
+tuna, canned in oil
+tuna, canned in water
+tuna salad
+turkey breast, roasted
+turkey breast slices
+turkey dark meat, roasted
+turnip, boiled
+tzatziki
+vanilla yogurt, low fat
+veal leg, braised
+vegetable curry
+vegetable soup
+vegetable spring rolls
+vegetarian chili (chili sin carne)
+venison, roasted
+waffles
+walnuts
+watermelon
+wheat flour, white
+wheat flour, whole grain
+wheat tortilla
+whey protein powder
+whipped cream, aerosol
+white beans, boiled
+white bread
+white cabbage, boiled
+white cabbage, raw
+white chocolate
+white rice, cooked
+white rice, dry
+whole wheat bread
+whole wheat crackers
+whole wheat pasta, cooked
+whole wheat roll
+wild rice, cooked
+yellow bell pepper, raw
+yellowfin tuna, grilled
+zucchini, boiled
+zucchini, raw

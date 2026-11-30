@@ -1,4 +1,4 @@
-"""D-05: scripts/evaluate.py with a fake Gemini client. No network, no key, no .env."""
+"""D-05, T-03: scripts/evaluate.py with a fake Gemini client. No network, no key, no .env."""
 
 import csv
 import json
@@ -15,9 +15,11 @@ from app.schemas import Alternative, Item
 from scripts.evaluate import (
     DEFAULT_CSV,
     DEFAULT_MANIFEST,
+    DEFAULT_RESULTS,
     PRODUCTION_TIMEOUT_S,
     Food,
     FoodFacts,
+    LabelsFileError,
     ManifestError,
     Photo,
     PhotoResult,
@@ -30,7 +32,9 @@ from scripts.evaluate import (
     latency,
     load_food_facts,
     main,
+    nearest_rank,
     parse_manifest,
+    read_labels_file,
     record_calls,
     result_path,
     run_photos,
@@ -220,9 +224,15 @@ def test_score_of_a_partly_recognised_meal():
     assert s.all_found is False  # the cucumber was not found
     assert s.extra_items == 1  # ketchup; the pork chop has the cutlet as an alternative
     # potatoes: 180 g for 200 g; the cutlet has no label match, so no gram error
+    assert s.weighed_foods == 2
     assert s.gram_errors == ((20.0, 10.0),)
     assert s.weighed_unmatched == 1
-    assert s.kcal_error_pct is None  # the cucumber was not weighed
+    assert s.gemini_grams == (180.0, None, None)  # matched, unmatched, not weighed
+    # baseline: mashed potatoes at its default 200 g; the same matching, so the same foods
+    assert s.default_grams == (200.0, None, None)
+    assert s.default_gram_errors == ((0.0, 0.0),)
+    # the cucumber was not weighed: no kcal error either way
+    assert (s.kcal_error_pct, s.default_kcal_error_pct) == (None, None)
 
 
 def test_score_of_a_fully_weighed_meal_uses_default_portions_and_item_labels():
@@ -234,13 +244,70 @@ def test_score_of_a_fully_weighed_meal_uses_default_portions_and_item_labels():
     assert s.kcal_error_pct == pytest.approx(100 * 64.75 / 284.5)
 
 
+def test_baseline_puts_every_item_at_its_default_portion():
+    s = score(EGGS_ANSWER, FACTS)
+
+    # eggs 100 g (default) for 100 g; rye bread 40 g (default, not the model's 75) for 50 g
+    assert s.default_grams == (100.0, 40.0)
+    assert s.default_gram_errors == ((0.0, 0.0), (10.0, 20.0))
+    # true 284.5 kcal; estimate 155 + 40 * 2.59 = 258.6 kcal
+    assert s.default_kcal_error_pct == pytest.approx(100 * 25.9 / 284.5)
+
+
+def test_an_item_without_grams_falls_back_to_the_default_portion():
+    result = PhotoResult(
+        photo("a.jpg", "common", food("rye bread", grams=50)), "ok", items=[it("rye bread", None)]
+    )
+    s = score(result, FACTS)
+
+    # Gemini grams and the baseline agree: both are the 40 g default
+    assert s.gemini_grams == s.default_grams == (40.0,)
+    assert s.gram_errors == s.default_gram_errors == ((10.0, 20.0),)
+    assert s.kcal_error_pct == s.default_kcal_error_pct == pytest.approx(20.0)
+
+
 def test_grams_of_items_with_the_same_label_are_summed():
     result = PhotoResult(
         photo("a.jpg", "common", food("potatoes, boiled", grams=200)),
         "ok",
         items=[it("potatoes, boiled", 120), it("potatoes, boiled", 100)],
     )
-    assert score(result, FACTS).gram_errors == ((20.0, 10.0),)
+    s = score(result, FACTS)
+    assert s.gram_errors == ((20.0, 10.0),)
+    # baseline: two items, two default portions of 200 g, as the backend would sum them
+    assert s.default_grams == (400.0,)
+    assert s.default_gram_errors == ((200.0, 100.0),)
+
+
+def test_items_of_two_accepted_labels_for_one_weighed_food_are_summed():
+    result = PhotoResult(
+        photo("a.jpg", "common", food("potatoes, boiled", "mashed potatoes", grams=200)),
+        "ok",
+        items=[it("potatoes, boiled", 120), it("mashed potatoes", None)],
+    )
+    s = score(result, FACTS)
+    assert s.gemini_grams == (320.0,)  # 120 + the 200 g default of mashed potatoes
+    assert s.default_grams == (400.0,)
+    # true 200 * 0.86 = 172 kcal; estimate 120 * 0.86 + 200 * 1.13 = 329.2 kcal
+    assert s.kcal_error_pct == pytest.approx(100 * 157.2 / 172)
+
+
+def test_an_unmatched_weighed_food_has_no_gram_error_but_its_meal_a_kcal_error():
+    result = PhotoResult(
+        photo("a.jpg", "common", food("eggs, boiled", grams=100), food("rye bread", grams=50)),
+        "ok",
+        items=[it("eggs, boiled", 120)],  # the bread was not found
+    )
+    s = score(result, FACTS)
+
+    assert (s.weighed_foods, s.weighed_unmatched) == (2, 1)
+    assert s.gemini_grams == (120.0, None)
+    assert s.gram_errors == ((20.0, 20.0),)
+    assert s.default_gram_errors == ((0.0, 0.0),)
+    # every food was weighed: the missed bread counts as 0 kcal estimated
+    # true 155 + 129.5 = 284.5; estimate 186 (Gemini) and 155 (default)
+    assert s.kcal_error_pct == pytest.approx(100 * 98.5 / 284.5)
+    assert s.default_kcal_error_pct == pytest.approx(100 * 129.5 / 284.5)
 
 
 def test_true_kcal_uses_the_first_accepted_label_and_estimate_never_the_alternatives():
@@ -258,6 +325,9 @@ def test_a_failed_call_finds_nothing_and_has_no_gram_error():
     s = score(result, FACTS)
     assert (s.label_hits, s.any_hits, s.all_found, s.extra_items) == (0, 0, False, 0)
     assert (s.gram_errors, s.weighed_unmatched, s.kcal_error_pct) == ((), 0, None)
+    assert (s.default_gram_errors, s.default_kcal_error_pct) == ((), None)
+    assert s.weighed_foods == 2
+    assert s.gemini_grams == s.default_grams == (None, None, None)
 
 
 def test_accuracy_over_a_set_counts_failed_calls_as_misses():
@@ -266,12 +336,80 @@ def test_accuracy_over_a_set_counts_failed_calls_as_misses():
 
     assert (a.photos, a.answered, a.foods) == (3, 2, 7)
     assert (a.label_hits, a.any_hits, a.all_found, a.extra_items) == (3, 4, 1, 1)
-    assert a.gram_n == 3
-    assert a.gram_median_g == 20.0  # of 20, 0, 25
-    assert a.gram_median_pct == 10.0  # of 10, 0, 50
-    assert a.weighed_unmatched == 1
-    assert a.kcal_n == 1
-    assert a.kcal_median_pct == pytest.approx(100 * 64.75 / 284.5)
+    assert (a.weighed_foods, a.weighed_unmatched) == (6, 1)
+    g = a.gemini
+    assert g.gram_n == 3
+    assert (g.gram_median_g, g.gram_median_pct) == (20.0, 10.0)  # of 20, 0, 25 g; 10, 0, 50 %
+    assert (g.gram_p90_g, g.gram_p90_pct) == (25.0, 50.0)  # nearest rank: the 3rd of 3
+    assert g.kcal_n == 1
+    assert g.kcal_median_pct == g.kcal_mean_pct == pytest.approx(100 * 64.75 / 284.5)
+
+
+def test_accuracy_reports_the_default_portion_baseline_over_the_same_foods():
+    failed = PhotoResult(EGGS, "error", "Gemini answered HTTP 500", seconds=0.5, attempts=2)
+    a = accuracy([SCHABOWY_ANSWER, EGGS_ANSWER, failed], FACTS)
+
+    d = a.default
+    assert d.gram_n == a.gemini.gram_n == 3
+    assert (d.gram_median_g, d.gram_median_pct) == (0.0, 0.0)  # of 0, 0, 10 g; 0, 0, 20 %
+    assert (d.gram_p90_g, d.gram_p90_pct) == (10.0, 20.0)
+    assert d.kcal_n == 1
+    assert d.kcal_median_pct == d.kcal_mean_pct == pytest.approx(100 * 25.9 / 284.5)
+
+
+def test_kcal_mean_and_median_differ_over_several_meals():
+    second = PhotoResult(
+        photo("b.jpg", "common", food("eggs, boiled", grams=100)),
+        "ok",
+        items=[it("eggs, boiled", 200)],
+    )
+    third = PhotoResult(
+        photo("c.jpg", "common", food("eggs, boiled", grams=100)),
+        "ok",
+        items=[it("eggs, boiled", 90)],
+    )
+    g = accuracy([EGGS_ANSWER, second, third], FACTS).gemini
+
+    # 22.76 %, 100 %, 10 %
+    assert g.kcal_n == 3
+    assert g.kcal_median_pct == pytest.approx(100 * 64.75 / 284.5)
+    assert g.kcal_mean_pct == pytest.approx((100 * 64.75 / 284.5 + 100 + 10) / 3)
+
+
+def test_nearest_rank():
+    assert nearest_rank(list(range(1, 11)), 0.90) == 9
+    assert nearest_rank([7.0], 0.90) == 7.0
+    assert nearest_rank([3.0, 1.0, 2.0], 0.90) == 3.0
+    assert nearest_rank([], 0.90) is None
+
+
+def test_summary_says_not_measured_without_weighed_foods():
+    unweighed = PhotoResult(
+        photo("a.jpg", "common", food("eggs, boiled")), "ok", items=[it("eggs, boiled", 100)]
+    )
+    summary = summarise("common", [unweighed], FACTS, "m")
+
+    assert summary.accuracy.weighed_foods == 0
+    assert summary.accuracy.gemini.gram_n == summary.accuracy.default.gram_n == 0
+    assert summary.accuracy.gemini.kcal_median_pct is None
+    text = format_set(summary, scored=True)
+    assert "gram and kcal error        not measured (no weighed foods)" in text
+    assert "Gemini grams" not in text
+
+
+def test_summary_shows_both_gram_sources_and_what_was_not_measured():
+    text = format_set(summarise("polish", [SCHABOWY_ANSWER], FACTS, "m"), scored=True)
+
+    assert "weighed foods              2: 1 matched, 1 without a label match" in text
+    assert "gram error, Gemini grams     median 20.0 g / 10.0 %, p90 20.0 g / 10.0 %  (n=1)" in text
+    assert "gram error, default portions median 0.0 g / 0.0 %, p90 0.0 g / 0.0 %  (n=1)" in text
+    # the cucumber was not weighed, so no meal counts for the kcal error
+    assert "kcal error, Gemini grams     not measured (no answered meal with every" in text
+
+    failed = PhotoResult(EGGS, "timeout", seconds=7.0)
+    text = format_set(summarise("polish", [EGGS_ANSWER, failed], FACTS, "m"), scored=True)
+    assert "weighed foods              4: 2 matched, 0 without a label match, 2 on failed" in text
+    assert "kcal error, default portions median 9.1 %, mean 9.1 %  (n=1 meals)" in text
 
 
 def test_latency_reports_timeouts_apart_from_errors_and_counts_every_slow_photo():
@@ -370,9 +508,11 @@ class FakeModels:
     def __init__(self, answers: list[Any]) -> None:
         self.answers = answers
         self.calls = 0
+        self.contents: list[Any] = []
 
     async def generate_content(self, *, model: str, contents: Any, config: Any) -> Any:
         self.calls += 1
+        self.contents.append(contents)
         answer = self.answers.pop(0)
         if isinstance(answer, BaseException):
             raise answer
@@ -473,6 +613,7 @@ class Factories:
         self.settings: list[Any] = []
         self.prompts: list[str] = []
         self.providers = 0
+        self.models: list[FakeModels] = []
 
     def settings_factory(self, **overrides: Any):
         settings = make_settings(**overrides)
@@ -481,7 +622,8 @@ class Factories:
 
     def provider_factory(self, settings):
         self.providers += 1
-        provider, _, _ = fake_provider(settings, *self.answers)
+        provider, models, _ = fake_provider(settings, *self.answers)
+        self.models.append(models)
         return provider
 
     def input_fn(self, prompt: str) -> str:
@@ -526,13 +668,97 @@ def test_main_runs_after_confirmation_and_writes_one_row_per_photo(workspace, ca
     assert (rows[0]["label_hits"], rows[0]["any_hits"], rows[0]["foods"]) == ("1", "1", "1")
     assert json.loads(rows[0]["items"])[0]["label"] == "eggs, boiled"
     assert rows[0]["prompt_tokens"] == "4321"
+    # a.jpg: eggs weighed at 110 g, answered 100 g; the baseline uses the seed's default
+    default = load_food_facts(DEFAULT_CSV)["eggs, boiled"].default_portion_g
+    assert json.loads(rows[0]["gemini_grams"]) == [100.0]
+    assert json.loads(rows[0]["default_grams"]) == [default]
+    assert rows[0]["kcal_error_pct"] == f"{100 * 10 / 110:.2f}"
+    assert rows[0]["default_kcal_error_pct"] == f"{100 * abs(default - 110) / 110:.2f}"
+    # b.jpg is not weighed: blank, not an empty list
+    assert [rows[1][c] for c in ("gemini_grams", "default_grams", "kcal_error_pct")] == [""] * 3
     out = capsys.readouterr().out
-    assert "3 photos (1 common, 1 polish, 1 gap)" in out
+    assert "504 labels in food_item.csv order; 3 photos (1 common, 1 polish, 1 gap)" in out
     assert "== common (1 photos) ==" in out
     assert "== polish (1 photos) ==" in out
     assert "== gap: what came back for dishes with no label ==" in out
     assert "== D-05 ==" in out
     assert TEST_KEY not in out
+
+
+def sent_labels(models: FakeModels) -> list[str]:
+    """The labels of the first prompt: its last line is their JSON array (app/gemini.py)."""
+    prompt = next(part for part in models.contents[0] if isinstance(part, str))
+    return json.loads(prompt.rsplit("\n", 1)[1])
+
+
+def test_main_sends_the_labels_in_csv_order_by_default(workspace):
+    f = Factories(ok_answer(), ok_answer(), ok_answer())
+    assert f.run(workspace, "--yes") == 0
+    assert sent_labels(f.models[0]) == load_labels(DEFAULT_CSV)
+
+
+def test_main_sends_the_labels_in_the_order_of_the_labels_file(workspace, capsys):
+    order = sorted(load_labels(DEFAULT_CSV), reverse=True)
+    path = workspace.root / "labels.txt"
+    path.write_text("# a comment\n\n" + "\n".join(order) + "\n", encoding="utf-8")
+    f = Factories(ok_answer(), ok_answer(), ok_answer())
+
+    assert f.run(workspace, "--labels-file", str(path), "--yes") == 0
+
+    assert sent_labels(f.models[0]) == order
+    assert "504 labels in the order of labels.txt" in capsys.readouterr().out
+
+
+def test_main_refuses_a_labels_file_that_changes_the_labels(workspace, capsys):
+    path = workspace.root / "labels.txt"
+    path.write_text("\n".join(load_labels(DEFAULT_CSV)[1:]) + "\nkopytka\n", encoding="utf-8")
+    f = Factories()
+
+    assert f.run(workspace, "--labels-file", str(path), "--yes") == 2
+
+    assert f.providers == 0
+    err = capsys.readouterr().err
+    assert "1 label(s) not in the seed: kopytka" in err
+    assert "1 label(s) missing" in err
+
+
+def test_labels_file_keeps_its_order_and_skips_comments_and_blank_lines(tmp_path):
+    path = tmp_path / "labels.txt"
+    path.write_text("# order of the database\nbanana\n\n  apple \n", encoding="utf-8")
+    assert read_labels_file(path, ["apple", "banana"]) == ["banana", "apple"]
+
+
+def test_labels_file_lists_every_problem(tmp_path):
+    path = tmp_path / "labels.txt"
+    path.write_text("apple\napple\npear\n", encoding="utf-8")
+    seed = ["apple", "banana", *(f"food {n:02d}" for n in range(12))]
+
+    with pytest.raises(LabelsFileError) as raised:
+        read_labels_file(path, seed)
+
+    message = str(raised.value)
+    assert "1 label(s) listed more than once: apple" in message
+    assert "1 label(s) not in the seed: pear" in message
+    # at most 10 names per problem
+    assert "13 label(s) missing: banana, food 00," in message
+    assert "food 08 and 3 more" in message
+
+
+def test_committed_labels_file_holds_exactly_the_seed_labels():
+    """The T-03 order: the same labels as food_item.csv, so only the prompt order changes."""
+    seed = load_labels(DEFAULT_CSV)
+    labels = read_labels_file(DEFAULT_RESULTS / "labels_t03.txt", seed)
+    assert sorted(labels) == sorted(seed)
+    assert labels != seed  # the database order, not the file order
+
+
+def test_compare_still_reads_the_d05_result_files():
+    """Result files written before T-03 have no gram columns; compare reads them by name."""
+    report = compare(
+        DEFAULT_RESULTS / "gemini-3.1-flash-lite_medium.csv",
+        DEFAULT_RESULTS / "gemini-3.1-flash-lite_medium_repeat.csv",
+    )
+    assert "same labels 10/10, same labels and alternatives 10/10" in report
 
 
 def test_main_with_yes_does_not_ask(workspace):

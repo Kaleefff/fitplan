@@ -1,4 +1,4 @@
-"""D-05 Gemini feasibility: accuracy, grams, latency and tokens on a photo set. COSTS MONEY.
+"""D-05 / T-03 recognition evaluation: accuracy, grams, latency, tokens. COSTS MONEY.
 
 Every photo is one billed Gemini call (paid tier, D25); CI never runs this script. It runs
 in-process with the code of POST /predict: prepare_photo, then GeminiProvider.from_settings
@@ -6,6 +6,12 @@ with the settings of the repository `.env`, overridden by --model, --resolution,
 and --timeout. Run it from ai-service/ as a module (it imports app/):
 
     uv run python -m scripts.evaluate [--model M] [--resolution medium] [--first 3]
+
+Labels: lower(name) of every row of food_item.csv in file order (as D-05 sent them), or
+with --labels-file the labels of that file in its order. Production sends them ordered by
+recognition_label in the database collation (backend recognition_store.active_labels),
+which Python's sort does not reproduce, so T-03 uses eval/results/labels_t03.txt, dumped
+from the database. The file must hold exactly the labels of food_item.csv.
 
 Input: eval/manifest.csv with the columns photo, set, expected, grams, source.
 - photo: a file name in eval/photos/ (not committed: privacy, licences, size)
@@ -27,7 +33,21 @@ per set: label hit, label or alternatives hit (D-05: >= 80 % common, >= 60 % pol
 all foods found, extra items, gram and kcal error, latency, tokens and the cost per 1000
 scans. The labels the model returned outside the list ("dropped") go to the CSV only,
 never to the console or a log. `--compare A.csv B.csv` compares the labels of two
-result files (the temperature-0 repeat check) and calls nothing.
+result files (the temperature-0 repeat check, the T-03 drift check) and calls nothing;
+it reads the columns by name, so result files written before T-03 still work.
+
+Gram and kcal error (algorithms.md 11), over the weighed foods of the manifest:
+- Gemini grams: each item's grams, or its label's default_portion_g when the model gave
+  none; the items whose own label is accepted for a weighed food are summed, as the
+  backend merges detections of one food. A weighed food with no such item has no gram
+  error and counts as "without a label match".
+- Default portions (T-03 baseline): the same, with every item at its label's
+  default_portion_g, as if the model had estimated no grams at all.
+- kcal error of a meal: only when every food on it was weighed; true kcal from the first
+  accepted label of each food, the estimate from every item's own label (extras included,
+  never the alternatives).
+Reported as the median and p90 (nearest rank) of the gram error in g and %, and the
+median and mean of the kcal error in %; "not measured" without weighed foods.
 
 Latency is prepare_photo plus the Gemini call, in-process: the upload over 4G and the
 backend hop are not included (T-04). The key is never read or printed by this script.
@@ -37,10 +57,12 @@ import argparse
 import asyncio
 import csv
 import json
+import math
 import re
 import statistics
 import sys
 import time
+from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -103,6 +125,13 @@ RESULT_COLUMNS = (
     "extra_items",
     "items",
     "dropped",
+    # T-03, appended so the older result files keep their columns: the estimated grams
+    # per food of `expected` (JSON, null where not weighed or no label match; blank when
+    # no food was weighed) and the meal's kcal error (blank unless every food was weighed)
+    "gemini_grams",
+    "default_grams",
+    "kcal_error_pct",
+    "default_kcal_error_pct",
 )
 
 
@@ -205,6 +234,41 @@ def _parse_foods(expected: str, grams: str, problems: list[str]) -> tuple[Food, 
                 return ()
             weights[i] = value
     return tuple(Food(labels, g) for labels, g in zip(label_groups, weights, strict=True))
+
+
+class LabelsFileError(Exception):
+    """The --labels-file cannot be used; the message lists every problem."""
+
+
+LABELS_FILE_SHOWN = 10  # labels named per problem; the rest are counted
+
+
+def read_labels_file(path: Path, seed_labels: Sequence[str]) -> list[str]:
+    """The labels of `path` in its order: one per line, blank and `#` lines skipped.
+
+    The file must hold exactly the labels of the seed, each once, so only the order of
+    the prompt changes, never what can be recognised.
+    """
+    lines = [line.strip() for line in path.read_text(encoding="utf-8").splitlines()]
+    labels = [line for line in lines if line and not line.startswith("#")]
+    seed = set(seed_labels)
+    problems = []
+    for what, found in (
+        ("listed more than once", sorted(lbl for lbl, n in Counter(labels).items() if n > 1)),
+        ("not in the seed", sorted(set(labels) - seed)),
+        ("missing", sorted(seed - set(labels))),
+    ):
+        if found:
+            shown = ", ".join(found[:LABELS_FILE_SHOWN])
+            more = (
+                f" and {len(found) - LABELS_FILE_SHOWN} more"
+                if len(found) > LABELS_FILE_SHOWN
+                else ""
+            )
+            problems.append(f"{len(found)} label(s) {what}: {shown}{more}")
+    if problems:
+        raise LabelsFileError("\n".join(problems))
+    return labels
 
 
 def unknown_labels(photos: Sequence[Photo], labels: Sequence[str]) -> list[str]:
@@ -425,17 +489,77 @@ class Score:
     any_hits: int  # expected foods an item's label or one of its alternatives matches
     all_found: bool  # every expected food has a label or alternatives hit
     extra_items: int  # items whose label and alternatives match no expected food
-    gram_errors: tuple[tuple[float, float], ...]  # (|error| g, |error| %) per weighed food
+    weighed_foods: int  # foods with grams in the manifest, answered or not
+    gram_errors: tuple[tuple[float, float], ...]  # (|error| g, |error| %) per matched weighed food
     weighed_unmatched: int  # weighed foods no item's label matches (no gram error)
     kcal_error_pct: float | None  # |error| % of the meal when every food was weighed
+    # the same with every item at its label's default_portion_g (T-03 baseline)
+    default_gram_errors: tuple[tuple[float, float], ...]
+    default_kcal_error_pct: float | None
+    # per food of the manifest: the estimated grams of a matched weighed food, else None
+    gemini_grams: tuple[float | None, ...]
+    default_grams: tuple[float | None, ...]
+
+
+GramsOf = Callable[[Item, dict[str, FoodFacts]], float]
 
 
 def item_grams(item: Item, facts: dict[str, FoodFacts]) -> float:
     """The model's grams, or the label's default portion (algorithms.md 11)."""
     if item.grams is not None:
         return item.grams
+    return default_portion(item, facts)
+
+
+def default_portion(item: Item, facts: dict[str, FoodFacts]) -> float:
+    """The label's default_portion_g, whatever the model estimated (the T-03 baseline)."""
     known = facts.get(normalise(item.label))
     return known.default_portion_g if known else 0.0
+
+
+@dataclass(frozen=True)
+class _Estimate:
+    grams: tuple[float | None, ...]  # per food, as Score.gemini_grams
+    gram_errors: tuple[tuple[float, float], ...]
+    kcal_error_pct: float | None
+
+
+def _estimate(
+    foods: Sequence[Food],
+    items: Sequence[Item],
+    item_labels: Sequence[str],
+    facts: dict[str, FoodFacts],
+    grams_of: GramsOf,
+) -> _Estimate:
+    """Gram and kcal errors of one answer with each item's grams given by `grams_of`."""
+    per_food: list[float | None] = []
+    gram_errors: list[tuple[float, float]] = []
+    for food in foods:
+        matching = [i for i, lbl in zip(items, item_labels, strict=True) if lbl in food.labels]
+        if food.grams is None or not matching:
+            per_food.append(None)
+            continue
+        estimate = sum(grams_of(i, facts) for i in matching)
+        per_food.append(estimate)
+        error = abs(estimate - food.grams)
+        gram_errors.append((error, 100 * error / food.grams))
+
+    kcal_error: float | None = None
+    if foods and all(food.grams is not None for food in foods):
+        true_kcal = sum(
+            food.grams * facts[food.labels[0]].kcal_per_100g / 100
+            for food in foods
+            if food.grams is not None
+        )
+        # each item's own label, never its alternatives; extras included
+        estimate_kcal = sum(
+            grams_of(i, facts) * facts[lbl].kcal_per_100g / 100
+            for i, lbl in zip(items, item_labels, strict=True)
+            if lbl in facts
+        )
+        if true_kcal > 0:
+            kcal_error = 100 * abs(estimate_kcal - true_kcal) / true_kcal
+    return _Estimate(tuple(per_food), tuple(gram_errors), kcal_error)
 
 
 def score(result: PhotoResult, facts: dict[str, FoodFacts]) -> Score:
@@ -458,34 +582,17 @@ def score(result: PhotoResult, facts: dict[str, FoodFacts]) -> Score:
         for label, alts in zip(item_labels, item_alts, strict=True)
     )
 
-    gram_errors: list[tuple[float, float]] = []
+    # a failed call has no gram or kcal error: its foods are neither matched nor unmatched
+    none = _Estimate(tuple(None for _ in foods), (), None)
+    gemini = default = none
     weighed_unmatched = 0
-    kcal_error: float | None = None
     if result.status == "ok":
-        for food in foods:
-            if food.grams is None:
-                continue
-            matching = [i for i, lbl in zip(items, item_labels, strict=True) if lbl in food.labels]
-            if not matching:
-                weighed_unmatched += 1
-                continue
-            estimate = sum(item_grams(i, facts) for i in matching)
-            error = abs(estimate - food.grams)
-            gram_errors.append((error, 100 * error / food.grams))
-        if foods and all(food.grams is not None for food in foods):
-            true_kcal = sum(
-                food.grams * facts[food.labels[0]].kcal_per_100g / 100
-                for food in foods
-                if food.grams is not None
-            )
-            # each item's own label, never its alternatives; extras included
-            estimate_kcal = sum(
-                item_grams(i, facts) * facts[lbl].kcal_per_100g / 100
-                for i, lbl in zip(items, item_labels, strict=True)
-                if lbl in facts
-            )
-            if true_kcal > 0:
-                kcal_error = 100 * abs(estimate_kcal - true_kcal) / true_kcal
+        gemini = _estimate(foods, items, item_labels, facts, item_grams)
+        default = _estimate(foods, items, item_labels, facts, default_portion)
+        weighed_unmatched = sum(
+            food.grams is not None and g is None
+            for food, g in zip(foods, gemini.grams, strict=True)
+        )
 
     return Score(
         foods=len(foods),
@@ -493,9 +600,14 @@ def score(result: PhotoResult, facts: dict[str, FoodFacts]) -> Score:
         any_hits=any_hits,
         all_found=bool(foods) and any_hits == len(foods),
         extra_items=extra,
-        gram_errors=tuple(gram_errors),
+        weighed_foods=sum(food.grams is not None for food in foods),
+        gram_errors=gemini.gram_errors,
         weighed_unmatched=weighed_unmatched,
-        kcal_error_pct=kcal_error,
+        kcal_error_pct=gemini.kcal_error_pct,
+        default_gram_errors=default.gram_errors,
+        default_kcal_error_pct=default.kcal_error_pct,
+        gemini_grams=gemini.grams,
+        default_grams=default.grams,
     )
 
 
@@ -525,6 +637,20 @@ class Tokens:
 
 
 @dataclass(frozen=True)
+class Errors:
+    """Gram and kcal errors of one way of estimating the grams, over a set."""
+
+    gram_n: int  # weighed foods an answered item's label matches
+    gram_median_g: float | None
+    gram_median_pct: float | None
+    gram_p90_g: float | None  # nearest rank
+    gram_p90_pct: float | None
+    kcal_n: int  # answered meals with every food weighed
+    kcal_median_pct: float | None
+    kcal_mean_pct: float | None
+
+
+@dataclass(frozen=True)
 class Accuracy:
     photos: int
     foods: int
@@ -533,12 +659,10 @@ class Accuracy:
     all_found: int
     extra_items: int
     answered: int
-    gram_n: int
-    gram_median_g: float | None
-    gram_median_pct: float | None
-    weighed_unmatched: int
-    kcal_n: int
-    kcal_median_pct: float | None
+    weighed_foods: int  # in the manifest, answered or not
+    weighed_unmatched: int  # answered, but no item's label matches
+    gemini: Errors  # the model's grams (default portion when it gave none)
+    default: Errors  # every item at its label's default portion (T-03 baseline)
 
 
 @dataclass(frozen=True)
@@ -555,6 +679,29 @@ def _median(values: Sequence[float]) -> float | None:
 
 def _mean(values: Sequence[float]) -> float | None:
     return statistics.fmean(values) if values else None
+
+
+def nearest_rank(values: Sequence[float], share: float) -> float | None:
+    """The smallest value with at least `share` of the values at or below it (as p95)."""
+    if not values:
+        return None
+    ordered = sorted(values)
+    return ordered[math.ceil(share * len(ordered)) - 1]
+
+
+def errors(gram_errors: Sequence[tuple[float, float]], kcal: Sequence[float]) -> Errors:
+    grams = [g for g, _ in gram_errors]
+    pcts = [p for _, p in gram_errors]
+    return Errors(
+        gram_n=len(gram_errors),
+        gram_median_g=_median(grams),
+        gram_median_pct=_median(pcts),
+        gram_p90_g=nearest_rank(grams, 0.90),
+        gram_p90_pct=nearest_rank(pcts, 0.90),
+        kcal_n=len(kcal),
+        kcal_median_pct=_median(kcal),
+        kcal_mean_pct=_mean(kcal),
+    )
 
 
 def cost_per_1000(model: str, prompt: float, output: float, thinking: float) -> float | None:
@@ -600,8 +747,6 @@ def tokens(results: Sequence[PhotoResult], model: str) -> Tokens:
 def accuracy(results: Sequence[PhotoResult], facts: dict[str, FoodFacts]) -> Accuracy:
     """A failed call counts as a photo where nothing was found."""
     scores = [score(r, facts) for r in results]
-    gram_errors = [e for s in scores for e in s.gram_errors]
-    kcal = [s.kcal_error_pct for s in scores if s.kcal_error_pct is not None]
     return Accuracy(
         photos=len(results),
         foods=sum(s.foods for s in scores),
@@ -610,12 +755,16 @@ def accuracy(results: Sequence[PhotoResult], facts: dict[str, FoodFacts]) -> Acc
         all_found=sum(s.all_found for s in scores),
         extra_items=sum(s.extra_items for s in scores),
         answered=sum(r.status == "ok" for r in results),
-        gram_n=len(gram_errors),
-        gram_median_g=_median([g for g, _ in gram_errors]),
-        gram_median_pct=_median([p for _, p in gram_errors]),
+        weighed_foods=sum(s.weighed_foods for s in scores),
         weighed_unmatched=sum(s.weighed_unmatched for s in scores),
-        kcal_n=len(kcal),
-        kcal_median_pct=_median(kcal),
+        gemini=errors(
+            [e for s in scores for e in s.gram_errors],
+            [s.kcal_error_pct for s in scores if s.kcal_error_pct is not None],
+        ),
+        default=errors(
+            [e for s in scores for e in s.default_gram_errors],
+            [s.default_kcal_error_pct for s in scores if s.default_kcal_error_pct is not None],
+        ),
     )
 
 
@@ -696,10 +845,7 @@ def format_set(summary: SetSummary, scored: bool) -> str:
             f"label or alternatives hit  {_share(a.any_hits, a.foods)}{target}",
             f"all foods found            {_share(a.all_found, a.photos)}",
             f"extra items per photo      {_num(extra, digits=2)}  ({a.extra_items} in total)",
-            f"gram error, weighed foods  median {_num(a.gram_median_g, ' g')}, "
-            f"{_num(a.gram_median_pct, ' %')}  (n={a.gram_n}; "
-            f"{a.weighed_unmatched} weighed foods without a label match)",
-            f"kcal error, weighed meals  median {_num(a.kcal_median_pct, ' %')}  (n={a.kcal_n})",
+            *format_errors(a),
         ]
     lat = summary.latency
     lines.append(
@@ -721,6 +867,38 @@ def format_set(summary: SetSummary, scored: bool) -> str:
         f"-> {cost}; {tok.attempts} Gemini requests"
     )
     return "\n".join(lines)
+
+
+NOT_MEASURED = "not measured"
+
+
+def format_errors(a: Accuracy) -> list[str]:
+    """Gram and kcal error with Gemini grams and with default portions only."""
+    if not a.weighed_foods:
+        return [f"gram and kcal error        {NOT_MEASURED} (no weighed foods)"]
+    failed = a.weighed_foods - a.gemini.gram_n - a.weighed_unmatched
+    lines = [
+        f"weighed foods              {a.weighed_foods}: {a.gemini.gram_n} matched, "
+        f"{a.weighed_unmatched} without a label match"
+        + (f", {failed} on failed calls" if failed else "")
+    ]
+    for name, e in (("Gemini grams", a.gemini), ("default portions", a.default)):
+        if e.gram_n:
+            grams = (
+                f"median {_num(e.gram_median_g, ' g')} / {_num(e.gram_median_pct, ' %')}, "
+                f"p90 {_num(e.gram_p90_g, ' g')} / {_num(e.gram_p90_pct, ' %')}  (n={e.gram_n})"
+            )
+        else:
+            grams = f"{NOT_MEASURED} (no weighed food matched)"
+        if e.kcal_n:
+            kcal = (
+                f"median {_num(e.kcal_median_pct, ' %')}, mean {_num(e.kcal_mean_pct, ' %')}"
+                f"  (n={e.kcal_n} meals)"
+            )
+        else:
+            kcal = f"{NOT_MEASURED} (no answered meal with every food weighed)"
+        lines += [f"{'gram error, ' + name:<29}{grams}", f"{'kcal error, ' + name:<29}{kcal}"]
+    return lines
 
 
 def format_gap(results: Sequence[PhotoResult]) -> str:
@@ -799,12 +977,26 @@ def write_results(path: Path, results: Sequence[PhotoResult], facts: dict[str, F
                     "extra_items": s.extra_items,
                     "items": json.dumps([i.model_dump() for i in r.items], ensure_ascii=False),
                     "dropped": json.dumps(r.dropped, ensure_ascii=False),
+                    "gemini_grams": _grams_column(s, s.gemini_grams),
+                    "default_grams": _grams_column(s, s.default_grams),
+                    "kcal_error_pct": _pct_column(s.kcal_error_pct),
+                    "default_kcal_error_pct": _pct_column(s.default_kcal_error_pct),
                 }
             )
 
 
 def _blank(value: int | None) -> str | int:
     return "" if value is None else value
+
+
+def _grams_column(s: Score, grams: tuple[float | None, ...]) -> str:
+    if not s.weighed_foods:
+        return ""
+    return json.dumps([None if g is None else round(g, 1) for g in grams])
+
+
+def _pct_column(value: float | None) -> str:
+    return "" if value is None else f"{value:.2f}"
 
 
 def read_item_labels(path: Path) -> dict[str, tuple[list[str], list[str]]]:
@@ -858,6 +1050,11 @@ def main(
     parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST)
     parser.add_argument("--photos", type=Path, default=DEFAULT_PHOTOS, help="photo folder")
     parser.add_argument("--csv", type=Path, default=DEFAULT_CSV, help="food_item.csv")
+    parser.add_argument(
+        "--labels-file",
+        type=Path,
+        help="the labels in the order to send them, one per line (default: food_item.csv order)",
+    )
     parser.add_argument("--out-dir", type=Path, default=DEFAULT_RESULTS)
     parser.add_argument("--model", help="GEMINI_MODEL (default from the environment)")
     parser.add_argument("--resolution", choices=("low", "medium", "high"))
@@ -909,6 +1106,14 @@ def main(
         return 2
 
     labels = load_labels(args.csv)
+    order = f"{args.csv.name} order"
+    if args.labels_file is not None:
+        try:
+            labels = read_labels_file(args.labels_file, labels)
+        except (OSError, LabelsFileError) as error:
+            print(f"labels file {args.labels_file}:\n{error}", file=sys.stderr)
+            return 2
+        order = f"the order of {args.labels_file.name}"
     facts = load_food_facts(args.csv)
     unknown = unknown_labels(photos, labels)
     if unknown:
@@ -949,7 +1154,7 @@ def main(
     print(
         f"model {model}, media resolution {settings.gemini_media_resolution}, "
         f"thinking {settings.gemini_thinking_level}, timeout {settings.gemini_timeout_s:g} s\n"
-        f"{len(labels)} labels; {len(photos)} photos ({counts})\n"
+        f"{len(labels)} labels in {order}; {len(photos)} photos ({counts})\n"
         f"= {len(photos)} billed Gemini calls (a fast 429/5xx is retried once)\n"
         f"results: {out}"
     )
