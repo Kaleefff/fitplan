@@ -10,12 +10,24 @@
 # Mailpit are reachable from inside the compose network only.
 name: fitplan-prod
 
+# T-08: every service logs to json-file with rotation, so the access logs that hold client
+# IP addresses (proxy, backend) are bounded by size, about 50 MB per service: 5 files of
+# 10 MB. That limits disk usage, not time; a limit in days would need a log shipper
+# (docs/gdpr_deletion_audit.md). Docker's default json-file driver never rotates.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "5"
+
 services:
   postgres:
+    logging: *logging
     container_name: !reset null
     ports: !reset []
 
   mongo:
+    logging: *logging
     container_name: !reset null
     ports: !reset []
 
@@ -23,6 +35,7 @@ services:
   # has no database/seed/, so the loader reads it from a read-only mount (seed.py looks in
   # /database/seed inside the container).
   migrate:
+    logging: *logging
     build: ./backend
     command: ["sh", "-c", "alembic upgrade head && python -m app.db.seed"]
     restart: "no"
@@ -45,6 +58,7 @@ services:
   # Every service that reads the repo .env in dev reads the env file outside the repository
   # instead (FITPLAN_ENV_FILE, set by scripts/prod.sh), so prod does not need the repo .env.
   backend:
+    logging: *logging
     container_name: !reset null
     env_file: !override
       - ${FITPLAN_ENV_FILE:?run the production stack with scripts/prod.sh}
@@ -58,6 +72,7 @@ services:
         condition: service_completed_successfully
 
   scheduler:
+    logging: *logging
     container_name: !reset null
     env_file: !override
       - ${FITPLAN_ENV_FILE:?run the production stack with scripts/prod.sh}
@@ -66,17 +81,20 @@ services:
         condition: service_completed_successfully
 
   ai-service:
+    logging: *logging
     container_name: !reset null
 
   # Internal SMTP sink only: the backend sends to mailpit:1025, the web UI is not published
   # (questions.md [Z-01] smtp-prod)
   mailpit:
+    logging: *logging
     container_name: !reset null
     ports: !reset []
 
   # TLS reverse proxy (deploy/nginx/default.conf): HTTPS only, HSTS, the hard auth rate
   # limit. Port 80 is not published: there is nothing on plain HTTP.
   proxy:
+    logging: *logging
     image: nginx:1.30.8-alpine
     restart: unless-stopped
     ports:
@@ -103,6 +121,7 @@ services:
   # BACKUP_INTERVAL_HOURS, the newest BACKUP_KEEP pairs kept. `scripts/prod.sh backup` runs
   # one now. Only the database login comes in, not the whole env file.
   backup:
+    logging: *logging
     image: postgres:17
     restart: unless-stopped
     entrypoint: ["bash", "/scripts/pg_backup.sh"]

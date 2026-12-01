@@ -29,9 +29,15 @@ def database_url(settings: Settings | None = None) -> URL:
     )
 
 
+# SQLAlchemy puts the bound parameters into the text of a statement error ("[parameters:
+# {'email': ...}]"), and an unhandled error is logged with that text, so a failed login
+# query would log the full email (CLAUDE.md; T-08). Every engine hides them.
+HIDE_PARAMETERS = True
+
+
 def create_sync_engine(url: URL | str | None = None) -> Engine:
     """Engine for Alembic, seed loaders and scripts."""
-    return create_engine(url or database_url(), pool_pre_ping=True)
+    return create_engine(url or database_url(), pool_pre_ping=True, hide_parameters=HIDE_PARAMETERS)
 
 
 def create_api_engine(settings: Settings | None = None) -> AsyncEngine:
@@ -48,6 +54,7 @@ def create_api_engine(settings: Settings | None = None) -> AsyncEngine:
         pool_size=settings.db_pool_size,
         max_overflow=settings.db_max_overflow,
         pool_timeout=settings.db_pool_timeout,
+        hide_parameters=HIDE_PARAMETERS,
     )
 
 
