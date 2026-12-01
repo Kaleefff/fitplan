@@ -404,19 +404,17 @@ Do: `requirements.md` FR-P11–P16; D28–D30; `algorithms.md` 13 and the change
 Done: every new ID is cited consistently; API and APP approved.
 
 **DB-19 · Sports supplements seed** · DATA · Reqs: FR-P15, P8 · Depends: DB-04
-Do: the category "Sports supplements", given as a second category to the 4 existing rows (Protein bar, Whey protein powder, Soy protein powder, Sports drink; their values and portions unchanged). New rows: whey isolate, casein, pea, rice and egg white protein powder, mass gainer, maltodextrin, dextrose, energy gel, protein pudding, ready-to-drink protein shake, recovery drink powder, creatine monohydrate, electrolyte powder, collagen peptides. Values per 100 g from FDC SR Legacy or FNDDS, else the median of at least 3 Branded Foods products whose ids are listed in `source` (the loader's `source` format gains `FDC:<id>;FDC:<id>;…` for these rows). Generic names only; allergens and the vegetarian and vegan flags filled; `recognition_label` as A-01; `food_coverage.md` regenerated. The new dairy-role powders join the breakfast and snack rotation of `algorithms.md` 5.3, so generated diets change.
+Do: the category "Sports supplements", given as a second category to the 4 existing rows (Protein bar, Whey protein powder, Soy protein powder, Sports drink; their values and portions unchanged). 11 new rows: whey isolate, casein, pea, rice and egg white protein powder, mass gainer, dextrose, energy gel, ready-to-drink protein shake, electrolyte powder, collagen peptides. Values per 100 g from FDC SR Legacy or FNDDS, else from Branded Foods: one product per brand, each passing the kcal rule of `algorithms.md` 0 on its own; the per-nutrient median of 5 products when at least 5 brands qualify, otherwise 3; values as FDC stores them; a food with fewer than 3 qualifying brands is left out. The products' ids are listed in `source` (the loader's `source` format gains `FDC:<id1>;<id2>;<id3>`, at least 3 ids, for these rows). Generic names only; allergens and the vegetarian and vegan flags filled; `recognition_label` as A-01; `food_coverage.md` regenerated. The new dairy-role powders join the breakfast and snack rotation of `algorithms.md` 5.3, so generated diets change.
 
 | Rows | Role, meal types | Portion g (min–max, step) |
 | --- | --- | --- |
 | whey isolate, casein, pea, rice, egg white protein powder | dairy; breakfast, snack | 30 (10–60, 5) |
-| maltodextrin, dextrose | other; snack | 30 (10–60, 5) |
-| mass gainer | other; snack | 100 (50–150, 10) |
-| recovery drink powder | other; snack | 50 (25–100, 5) |
-| creatine monohydrate | other; snack | 5 (3–10, 1) |
-| electrolyte powder, collagen peptides | other; snack | 10 (5–20, 1) |
+| dextrose | other; snack | 30 (10–100, 10) |
+| mass gainer | other; breakfast, snack | 100 (50–150, 10) |
+| electrolyte powder | other; snack | 10 (5–20, 5) |
+| collagen peptides | other; breakfast, snack | 10 (10–30, 5) |
 | energy gel | other; snack | 40 (20–80, 20) |
-| protein pudding | other; snack | 200 (100–400, 50) |
-| ready-to-drink protein shake | other; snack | 330 (250–500, 10) |
+| ready-to-drink protein shake | other; breakfast, snack | 330 (250–500, 10) |
 
 Done: `food_check` passes; two loads give identical data; the B-12 property test still passes; a sample is spot-checked against its source.
 

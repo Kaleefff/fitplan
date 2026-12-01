@@ -35,7 +35,7 @@ Actor: the user of the mobile app. External system: the Gemini API (meal photo r
 | FR-P12 | *Post-course (D28).* Set own daily targets without generating a diet plan: a goal and a calorie target, macros optional (otherwise split as `algorithms.md` 2). Optionally, own meals for the days of the week from database foods and own foods. The daily summary, suggestions and compliance use these targets |
 | FR-P13 | *Post-course (D29).* Add, edit and delete own foods: name, kcal and macros per 100 g or per serving, serving size, vegetarian and vegan flags, allergens. An own food is visible only to its author, can be logged and planned, and is deleted with the account |
 | FR-P14 | *Post-course (D29).* Add a one-off product to a nutrition log without saving it as a food: name, optional grams, kcal and macros of the eaten amount. The app offers "save as own food" instead |
-| FR-P15 | *Post-course.* The food database includes common sports supplements: protein powders, gainer, carbohydrate powders, protein bars and drinks, creatine, electrolytes |
+| FR-P15 | *Post-course.* The food database includes common sports supplements: protein powders, gainer, carbohydrate powders, protein bars and drinks, electrolytes |
 | FR-P16 | *Post-course (D28).* Edit the structure of a draft or active plan, generated or own: add and remove sessions; add, remove and reorder exercises; replace the meals of a day. Archived plans cannot change |
 
 ### FR-A Adaptation and progression
