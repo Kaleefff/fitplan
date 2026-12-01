@@ -82,6 +82,7 @@ def _context(exercise_id=PUSH_UP) -> SwapContext:
         experience_level=DifficultyLevel.INTERMEDIATE,
         equipment=Equipment.HOME,
         session_exercise_ids=frozenset({PUSH_UP, ROW}),
+        plan_id=1,
     )
 
 

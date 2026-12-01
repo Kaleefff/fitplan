@@ -121,18 +121,21 @@ def _reduce(planned: PlannedExercise, reason: AdjustmentReason) -> Adjustment | 
             return None
         return Adjustment(reason, planned.sets, planned.reps, new_weight)
 
-    new_sets = max(planned.sets - 1, MIN_SETS)
-    if new_sets == planned.sets:
+    # One set fewer, down to 2; a plan already at 2 sets or fewer (an own plan may plan a
+    # single set, algorithms.md 13.1) is not changed (vector L).
+    if planned.sets <= MIN_SETS:
         return None
-    return Adjustment(reason, new_sets, planned.reps, planned.weight_kg)
+    return Adjustment(reason, planned.sets - 1, planned.reps, planned.weight_kg)
 
 
 def _progress(planned: PlannedExercise) -> Adjustment | None:
     if planned.is_bodyweight:
-        new_reps = min(planned.reps + 1, BODYWEIGHT_MAX_REPS)
-        if new_reps == planned.reps:
+        # Reps + 1 up to 20; at 20 reps or more nothing changes (vector M).
+        if planned.reps >= BODYWEIGHT_MAX_REPS:
             return None
-        return Adjustment(AdjustmentReason.PROGRESSION, planned.sets, new_reps, planned.weight_kg)
+        return Adjustment(
+            AdjustmentReason.PROGRESSION, planned.sets, planned.reps + 1, planned.weight_kg
+        )
 
     # A weighted exercise still without a planned weight (only 0 kg sets) has nothing to
     # add the step to; algorithms.md 6 is silent (questions.md, B-16).

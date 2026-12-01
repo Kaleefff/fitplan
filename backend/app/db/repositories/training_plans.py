@@ -78,11 +78,9 @@ class SqlTrainingPlanStore:
 
     async def catalogue(self, user_id: int, *, include_custom: bool) -> list[ExerciseInfo]:
         """Exercises for the generator and the swap check (D26): library exercises, plus
-        the user's own custom ones when `include_custom`; never another user's.
-
-        TODO(questions.md [B-29] custom-exercise-generator): the proposed default is that
-        the generator passes include_custom=False (custom exercises reach a plan only
-        through a manual swap) and the swap passes include_custom=True.
+        the user's own custom ones when `include_custom`; never another user's. The
+        generator passes include_custom=False (D28: it plans library exercises only) and
+        the swap passes include_custom=True.
         """
         scope = visible_to(user_id) if include_custom else Exercise.user_id.is_(None)
         groups = defaultdict(lambda: (None, set()))
@@ -268,6 +266,7 @@ class SqlTrainingPlanStore:
                 SessionExercise.exercise_id,
                 SessionExercise.original_exercise_id,
                 SessionExercise.training_session_id,
+                TrainingPlan.id.label("plan_id"),
                 TrainingPlan.status,
                 TrainingPlan.experience_level,
                 TrainingPlan.equipment,
@@ -293,6 +292,7 @@ class SqlTrainingPlanStore:
             experience_level=DifficultyLevel(row.experience_level.value),
             equipment=Equipment(row.equipment.value),
             session_exercise_ids=frozenset(in_session),
+            plan_id=row.plan_id,
         )
 
     async def set_session_exercise(self, session_exercise_id: int, values: dict) -> bool:

@@ -1,4 +1,4 @@
-"""Test vectors A-K of algorithms.md section 6 (FR-A4, FR-A5); planned 3 sets x 10 reps."""
+"""Test vectors A-M of algorithms.md section 6 (FR-A4, FR-A5); planned 3 sets x 10 reps."""
 
 from decimal import Decimal as D
 
@@ -75,6 +75,14 @@ def test_j_one_rep_short_changes_nothing():
 
 def test_k_lighter_than_planned_changes_nothing():
     assert adapt(planned("60"), [done("55")] * 3, overall_rpe=6) is None
+
+
+def test_l_bodyweight_single_set_is_not_reduced():
+    assert adapt(planned(bodyweight=True, sets=1), [done()], overall_rpe=9) is None
+
+
+def test_m_bodyweight_above_20_reps_is_not_progressed():
+    assert adapt(planned(bodyweight=True, reps=25), [done(reps=25)] * 3, overall_rpe=6) is None
 
 
 # --- rules around the vectors ------------------------------------------------

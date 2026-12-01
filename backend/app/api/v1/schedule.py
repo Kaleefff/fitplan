@@ -2,7 +2,7 @@ from datetime import UTC, datetime, time
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Path, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.api.deps import (
     CurrentUser,
@@ -10,7 +10,7 @@ from app.api.deps import (
     get_schedule_service,
     get_training_plan_service,
 )
-from app.api.v1.training_plans import TrainingSessionOut, session_out
+from app.api.v1.training_plans import SessionName, TrainingSessionOut, session_out
 from app.core.errors import VALIDATION_ERROR_RESPONSE, Error
 from app.services.schedule import (
     REMINDERS_MAX,
@@ -56,7 +56,16 @@ class ReminderOut(BaseModel):
 
 
 class TrainingSessionPatch(BaseModel):
-    day_of_week: Weekday
+    """At least one field; a field that is sent may not be null."""
+
+    day_of_week: Weekday = Field(default=None)
+    session_name: SessionName = Field(default=None)
+
+    @model_validator(mode="after")
+    def _some_field(self) -> "TrainingSessionPatch":
+        if not self.model_fields_set:
+            raise ValueError("At least one field is required")
+        return self
 
 
 class NotificationOut(BaseModel):
@@ -123,7 +132,7 @@ async def put_reminders(
 @router.patch(
     "/training-sessions/{training_session_id}",
     operation_id="updateTrainingSession",
-    summary="Move a session to another weekday (FR-P9)",
+    summary="Move or rename a session (FR-P9, FR-P16)",
     responses={
         **VALIDATION_ERROR_RESPONSE,
         401: UNAUTHORIZED,
@@ -137,8 +146,13 @@ async def update_training_session(
     user: User,
     plans: Annotated[TrainingPlanService, Depends(get_training_plan_service)],
 ) -> TrainingSessionOut:
-    moved = await plans.move_session(user.id, training_session_id, body.day_of_week)
-    return session_out(moved)
+    session = await plans.update_session(
+        user.id,
+        training_session_id,
+        day_of_week=body.day_of_week,
+        session_name=body.session_name,
+    )
+    return session_out(session)
 
 
 @router.get(

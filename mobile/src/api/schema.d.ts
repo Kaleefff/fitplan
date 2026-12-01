@@ -529,6 +529,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/training-plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create an own training plan as a draft (FR-P11)
+         * @description The whole plan in one request (algorithms.md 13.1). Stored as a draft with `source`
+         *     custom, replacing any existing draft. Defaults: name `"Custom, <n> day(s) per week"`,
+         *     goal, level and equipment from the profile (without a profile each missing one is 422
+         *     on its field), session name `"Day <k>"`. 422 `validation_error` with `details[].code`
+         *     `unknown_exercise` (not visible to the user) or `duplicate` (a weekday used twice, an
+         *     exercise twice in a session); `details[].field` is the body path, for example
+         *     `body.sessions.1.exercises.0.exercise_id`.
+         */
+        post: operations["createTrainingPlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/training-plans/generate": {
         parameters: {
             query?: never;
@@ -584,6 +610,37 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
+        /**
+         * Rename a plan or change its goal (FR-P16)
+         * @description On a draft or active plan of either `source`; an archived plan is 409. At least one
+         *     field; a field that is sent may not be null.
+         */
+        patch: operations["updateTrainingPlan"];
+        trace?: never;
+    };
+    "/training-plans/{plan_id}/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: components["parameters"]["PlanId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a session with its exercises (FR-P16)
+         * @description On a draft or active plan of either `source` (algorithms.md 13.3). The session is
+         *     stored with its exercises in one step, so it is never empty; `session_order` is
+         *     recomputed in weekday order. 409 `conflict` for an archived plan or a weekday already
+         *     used in the plan. 422 `validation_error` with `details[].code` `unknown_exercise` or
+         *     `duplicate` on the body path. Default name `"Day <k>"`, k = its `session_order`.
+         */
+        post: operations["addTrainingSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
         patch?: never;
         trace?: never;
     };
@@ -598,7 +655,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Accept a draft; archives the previous active plan (FR-P7) */
+        /**
+         * Accept a draft; archives the previous active plan (FR-P7)
+         * @description A plan with a session without exercises is 422 `validation_error` with
+         *     `details[].code` `empty_plan` on `sessions.<i>.exercises` (algorithms.md 13.1).
+         */
         post: operations["acceptTrainingPlan"];
         delete?: never;
         options?: never;
@@ -618,14 +679,51 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete a session (FR-P16)
+         * @description On a draft or active plan of either `source`. Its planned exercises and their
+         *     adjustments go with it; logged workouts keep their sets and lose the link
+         *     (algorithms.md 13.3). 409 for the plan's last session and for an archived plan.
+         */
+        delete: operations["deleteTrainingSession"];
         options?: never;
         head?: never;
         /**
-         * Move a session to another weekday (FR-P9)
-         * @description A weekday already used by another session of the plan is 409.
+         * Move or rename a session (FR-P9, FR-P16)
+         * @description At least one field; a field that is sent may not be null. A weekday already used by
+         *     another session of the plan is 409, and so is a session of an archived plan. A move
+         *     recomputes the plan's `session_order` in weekday order (algorithms.md 13.3). Answers
+         *     the session alone (unlike the other structural edits), as before B-30.
          */
         patch: operations["updateTrainingSession"];
+        trace?: never;
+    };
+    "/training-sessions/{training_session_id}/exercises": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                training_session_id: components["parameters"]["TrainingSessionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace a session's exercise list, merged by id (FR-P16)
+         * @description The whole list in order (algorithms.md 13.3): an entry with an `id` updates that
+         *     planned exercise and keeps its id, an entry without one creates a row, a row missing
+         *     from the list is deleted. An entry with an `id` that leaves out `planned_weight` keeps
+         *     the stored weight; an explicit null clears it; a new entry without a weight is null.
+         *     Changing `exercise_id` in place clears `original_exercise_id`. 409 for an archived
+         *     plan. 422 `validation_error` with `details[].code` `unknown_id` (an id of another
+         *     session), `unknown_exercise` or `duplicate` on the body path.
+         */
+        put: operations["replaceSessionExercises"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/session-exercises/{session_exercise_id}": {
@@ -645,7 +743,8 @@ export interface paths {
         head?: never;
         /**
          * Edit sets, reps, rest or weight of a planned exercise (FR-A1)
-         * @description Allowed on a draft or active plan; an archived plan is 409.
+         * @description Allowed on a draft or active plan; an archived plan is 409. The session's
+         *     `estimated_duration` is recomputed (algorithms.md 13.1).
          */
         patch: operations["updateSessionExercise"];
         trace?: never;
@@ -688,6 +787,37 @@ export interface paths {
         get: operations["getNutritionTargets"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/diet-plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create own targets and an own diet plan as a draft (FR-P12)
+         * @description Algorithms.md 13.2. Stored as a draft with `source` custom, replacing any existing
+         *     draft; no meals is valid (targets only). Without macros they are split from
+         *     `daily_cal_goal` (section 2 steps 2–4, the profile's weight and the plan's goal);
+         *     without a profile the macros are required (422 on each of them). Macros given must
+         *     match the kcal: 422 `validation_error` with `details[].code` `macros_mismatch`.
+         *     `planned_time` defaults to the algorithms.md 5.1 slot of the meal type for
+         *     `meals_per_day` (the k-th meal of a type gets its k-th slot); a type without a slot
+         *     in that row takes the 5-meal row's slot, and a type used more often than it has
+         *     slots takes its last one. More meals on a day than `meals_per_day` is 422
+         *     `too_long` on `body.meals.<i>`. Other `details[].code` values: `unknown_food`,
+         *     `duplicate` (a food twice in a meal), `too_large` (a meal's totals above 9999.99).
+         *     A goal below the recommended minimum is stored and reported in `warnings`.
+         */
+        post: operations["createDietPlan"];
         delete?: never;
         options?: never;
         head?: never;
@@ -744,6 +874,46 @@ export interface paths {
         /** A diet plan of the user (draft, active or archived) */
         get: operations["getDietPlan"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change name, goal or targets (FR-P16)
+         * @description On a draft or active plan of either `source`; an archived plan is 409. At least one
+         *     field; a field that is sent may not be null. The macros are sent all three or none.
+         *     `daily_cal_goal` without macros splits them again (algorithms.md 13.2; without a
+         *     profile, 422 on each macro); macros without `daily_cal_goal` are checked against the
+         *     stored one. A mismatch is 422 `validation_error` with `details[].code`
+         *     `macros_mismatch`. Planned meals are not changed.
+         */
+        patch: operations["updateDietPlan"];
+        trace?: never;
+    };
+    "/diet-plans/{plan_id}/days/{day_index}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: components["parameters"]["PlanId"];
+                /** @description Day of the 7-day diet plan (algorithms.md 5.1) */
+                day_index: components["parameters"]["DayIndex"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace the meals of one day, merged by id (FR-P16)
+         * @description The whole day in order (algorithms.md 13.3): a meal with an `id` updates that meal and
+         *     keeps its id, a meal without one creates a row, a meal missing from the list is
+         *     deleted (nutrition logs keep their items and lose the link). A meal's items are
+         *     replaced as a whole. An empty list clears the day. `planned_time` defaults as in
+         *     `POST /diet-plans`; more meals than the plan's `meals_per_day` is 422 `too_long` on
+         *     `body.meals`. 409 for an archived plan. 422 `validation_error` with `details[].code`
+         *     `unknown_id` (an id of another day or plan), `unknown_food`, `duplicate` or
+         *     `too_large` on the body path.
+         */
+        put: operations["replaceDietDay"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1596,6 +1766,11 @@ export interface components {
              */
             start_date?: string | null;
         };
+        /**
+         * @description `custom` = built by the user (FR-P11, FR-P12); never changes
+         * @enum {string}
+         */
+        PlanSource: "generated" | "custom";
         SessionExercise: {
             id: number;
             exercise_id: number;
@@ -1608,6 +1783,8 @@ export interface components {
             rest_seconds: number;
             /** @description The planned exercise when this one was swapped in (algorithms.md 4.9) */
             original_exercise_id: number | null;
+            /** @description The exercise would be excluded by an active injury of the user (algorithms.md 4.3); computed at read time, never blocks (13.1) */
+            injury_warning: boolean;
         };
         TrainingSession: {
             id: number;
@@ -1623,6 +1800,7 @@ export interface components {
         TrainingPlan: {
             id: number;
             plan_name: string;
+            source: components["schemas"]["PlanSource"];
             goal: components["schemas"]["Goal"];
             num_training_days: number;
             experience_level: components["schemas"]["DifficultyLevel"];
@@ -1638,6 +1816,7 @@ export interface components {
             skipped_muscle_groups: string[];
             sessions: components["schemas"]["TrainingSession"][];
         };
+        /** @description Ranges of algorithms.md 0 "Own plans", for plans of either source */
         SessionExercisePatch: {
             planned_sets?: number;
             planned_reps?: number;
@@ -1647,7 +1826,54 @@ export interface components {
         };
         TrainingSessionPatch: {
             /** @description 1 = Monday */
+            day_of_week?: number;
+            /** @description Trimmed */
+            session_name?: string;
+        };
+        TrainingPlanPatch: {
+            /** @description Trimmed */
+            plan_name?: string;
+            goal?: components["schemas"]["Goal"];
+        };
+        PlannedExerciseInput: {
+            /** @description A library exercise or the user's own (D26) */
+            exercise_id: number;
+            planned_sets: number;
+            planned_reps: number;
+            rest_seconds: number;
+            /** @description kg; left out = null, the baseline workout sets it (algorithms.md 6) */
+            planned_weight?: number;
+        };
+        PlannedSessionInput: {
+            /** @description Trimmed; default "Day <k>", k = its session_order */
+            session_name?: string;
+            /** @description 1 = Monday */
             day_of_week: number;
+            /** @description In order; each exercise at most once */
+            exercises: components["schemas"]["PlannedExerciseInput"][];
+        };
+        CreateTrainingPlanRequest: {
+            /** @description Trimmed; default "Custom, <n> day(s) per week" */
+            plan_name?: string;
+            goal?: components["schemas"]["Goal"];
+            experience_level?: components["schemas"]["DifficultyLevel"];
+            equipment?: components["schemas"]["Equipment"];
+            /** @description Each on its own weekday; `session_order` follows the weekday */
+            sessions: components["schemas"]["PlannedSessionInput"][];
+        };
+        SessionExerciseMergeInput: {
+            /** @description A planned exercise of this session; left out = a new row */
+            id?: number;
+            exercise_id: number;
+            planned_sets: number;
+            planned_reps: number;
+            rest_seconds: number;
+            /** @description kg; left out with an `id` = the stored weight, null = cleared */
+            planned_weight?: number | null;
+        };
+        SessionExercisesInput: {
+            /** @description The session's whole list in order, merged by id */
+            exercises: components["schemas"]["SessionExerciseMergeInput"][];
         };
         SwapRequest: {
             exercise_id: number;
@@ -1675,6 +1901,14 @@ export interface components {
             name: string;
             grams: number;
         };
+        /** @description A food of a planned meal */
+        PlannedMealItem: {
+            food_item_id: number;
+            name: string;
+            grams: number;
+            /** @description The food has an allergen of the user; computed at read time, never blocks (algorithms.md 13.2) */
+            allergy_warning: boolean;
+        };
         Meal: {
             id: number;
             /** @description Day of the 7-day plan; today's = ((date - start_date) mod 7) + 1 (algorithms.md 5.1) */
@@ -1687,11 +1921,14 @@ export interface components {
             planned_protein: number;
             planned_fat: number;
             planned_carbs: number;
-            items: components["schemas"]["MealFoodItem"][];
+            items: components["schemas"]["PlannedMealItem"][];
         };
         DietPlan: {
             id: number;
             name: string;
+            source: components["schemas"]["PlanSource"];
+            /** @description Computed at read time; empty when nothing applies */
+            warnings: components["schemas"]["PlanWarning"][];
             goal: components["schemas"]["Goal"];
             /** @enum {string} */
             diet_type: "omnivore" | "vegetarian" | "vegan";
@@ -1709,6 +1946,77 @@ export interface components {
             status: components["schemas"]["PlanStatus"];
             dietary_restrictions?: string | null;
             meals: components["schemas"]["Meal"][];
+        };
+        PlanWarning: {
+            /**
+             * @description `daily_cal_goal` is below the section 2 step 1 floor for the profile's sex (algorithms.md 13.2)
+             * @enum {string}
+             */
+            code: "below_recommended_minimum";
+            /** @description kcal: 1500 male, 1200 female, other or no profile */
+            minimum: number;
+        };
+        MealItemInput: {
+            /** @description An active database food or the user's own (D29) */
+            food_item_id: number;
+            grams: number;
+        };
+        PlannedMealInput: {
+            day_index: number;
+            meal_type: components["schemas"]["MealType"];
+            /**
+             * Format: time
+             * @description Default: the algorithms.md 5.1 slot (see POST /diet-plans)
+             */
+            planned_time?: string;
+            /** @description Each food at most once */
+            items: components["schemas"]["MealItemInput"][];
+        };
+        CreateDietPlanRequest: {
+            /** @description Trimmed; default "Custom diet, <kcal> kcal" */
+            name?: string;
+            goal?: components["schemas"]["Goal"];
+            daily_cal_goal: number;
+            /** @description g; protein, fat and carbs all three or none */
+            protein_goal?: number;
+            fat_goal?: number;
+            carbs_goal?: number;
+            /** @default 3 */
+            meals_per_day: number;
+            /**
+             * @default omnivore
+             * @enum {string}
+             */
+            diet_type: "omnivore" | "vegetarian" | "vegan";
+            /**
+             * @description In order; `meal_order` follows the list within a day
+             * @default []
+             */
+            meals: components["schemas"]["PlannedMealInput"][];
+        };
+        DietPlanPatch: {
+            /** @description Trimmed */
+            name?: string;
+            goal?: components["schemas"]["Goal"];
+            daily_cal_goal?: number;
+            protein_goal?: number;
+            fat_goal?: number;
+            carbs_goal?: number;
+        };
+        DayMealInput: {
+            /** @description A meal of this day; left out = a new meal */
+            id?: number;
+            meal_type: components["schemas"]["MealType"];
+            /**
+             * Format: time
+             * @description Default: the algorithms.md 5.1 slot (see POST /diet-plans)
+             */
+            planned_time?: string;
+            items: components["schemas"]["MealItemInput"][];
+        };
+        DietDayInput: {
+            /** @description The day's whole list in order, merged by id; empty clears the day */
+            meals: components["schemas"]["DayMealInput"][];
         };
         ReminderInput: {
             /** @enum {string} */
@@ -2210,6 +2518,8 @@ export interface components {
         PlanId: number;
         SessionExerciseId: number;
         TrainingSessionId: number;
+        /** @description Day of the 7-day diet plan (algorithms.md 5.1) */
+        DayIndex: number;
         WorkoutId: number;
         NutritionLogId: number;
         BodyMetricsId: number;
@@ -3116,6 +3426,32 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
         };
     };
+    createTrainingPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateTrainingPlanRequest"];
+            };
+        };
+        responses: {
+            /** @description Draft plan */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrainingPlan"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["ValidationError"];
+        };
+    };
     generateTrainingPlan: {
         parameters: {
             query?: never;
@@ -3190,6 +3526,66 @@ export interface operations {
             422: components["responses"]["ValidationError"];
         };
     };
+    updateTrainingPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: components["parameters"]["PlanId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrainingPlanPatch"];
+            };
+        };
+        responses: {
+            /** @description The whole plan */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrainingPlan"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+        };
+    };
+    addTrainingSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: components["parameters"]["PlanId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlannedSessionInput"];
+            };
+        };
+        responses: {
+            /** @description The whole plan */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrainingPlan"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+        };
+    };
     acceptTrainingPlan: {
         parameters: {
             query?: never;
@@ -3220,6 +3616,30 @@ export interface operations {
             422: components["responses"]["ValidationError"];
         };
     };
+    deleteTrainingSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                training_session_id: components["parameters"]["TrainingSessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+        };
+    };
     updateTrainingSession: {
         parameters: {
             query?: never;
@@ -3242,6 +3662,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TrainingSession"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+        };
+    };
+    replaceSessionExercises: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                training_session_id: components["parameters"]["TrainingSessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SessionExercisesInput"];
+            };
+        };
+        responses: {
+            /** @description The whole plan */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrainingPlan"];
                 };
             };
             401: components["responses"]["Unauthorized"];
@@ -3332,6 +3782,32 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    createDietPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateDietPlanRequest"];
+            };
+        };
+        responses: {
+            /** @description Draft plan */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DietPlan"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["ValidationError"];
+        };
+    };
     generateDietPlan: {
         parameters: {
             query?: never;
@@ -3403,6 +3879,68 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationError"];
+        };
+    };
+    updateDietPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: components["parameters"]["PlanId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DietPlanPatch"];
+            };
+        };
+        responses: {
+            /** @description The whole plan */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DietPlan"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationError"];
+        };
+    };
+    replaceDietDay: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: components["parameters"]["PlanId"];
+                /** @description Day of the 7-day diet plan (algorithms.md 5.1) */
+                day_index: components["parameters"]["DayIndex"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DietDayInput"];
+            };
+        };
+        responses: {
+            /** @description The whole plan */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DietPlan"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationError"];
         };
     };

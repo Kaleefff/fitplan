@@ -340,7 +340,7 @@ class SqlDietPlanStore:
                 quantised = round_half_up(item.grams, 1)
                 grams.append((food.id, quantised))
                 totals += item_macros(food, quantised)
-            # TODO(questions.md [DB-17] meal-total-limit): meal.planned_* are NUMERIC(6, 2)
+            # meal.planned_* are NUMERIC(6, 2): api-rules.md "Own plans" `too_large`
             if max(totals.protein, totals.fat, totals.carbs) > MAX_LOG_TOTAL:
                 return Rejected(PlanWriteError.TOO_LARGE, ("meals", i, "items"))
             priced.append((grams, totals))
