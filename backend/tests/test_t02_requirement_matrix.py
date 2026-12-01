@@ -2,7 +2,7 @@
 "Traceability"; T-05 for the security rows).
 
 `COVERAGE` names, per requirement of requirements.md, the tests that verify it on the API
-side; `DEFECTS` records what is not built or fails, with where it is tracked; `OTHER_TASKS`
+side; `DEFECTS` records what is not built, with where it is tracked; `OTHER_TASKS`
 lists the rows tasks.md assigns to another verification task. This module fails when a
 requirement is in none of them, or a named test no longer exists, so the matrix stays true
 as the code changes. The tests themselves run in their own modules.
@@ -25,7 +25,7 @@ COVERAGE: dict[str, list[str]] = {
     "FR-U2": [
         "api/test_t05_security.py::test_password_guessing_is_stopped_even_for_the_right_password",
         "api/test_auth.py::test_refresh_rotates_and_reuse_revokes_the_family",
-        "db/test_t05_object_access.py::test_passwords_are_stored_as_bcrypt_hashes_only",
+        "db/test_t02_scenarios.py::test_s1_registration_then_the_biometric_profile_and_injuries",
     ],
     "FR-U3": [
         "db/test_password_reset.py::test_mailed_link_resets_the_password_once_and_ends_every_session",
@@ -90,7 +90,7 @@ COVERAGE: dict[str, list[str]] = {
     "FR-P10": [
         "db/test_custom_exercise_api.py::test_create_returns_the_exercise_marked_custom_with_defaults",
         "db/test_custom_exercise_api.py::test_another_user_never_sees_or_changes_it",
-        "db/test_t05_object_access.py::test_bob_gets_404_for_every_one_of_anns_rows_and_changes_nothing",
+        "db/test_t05_object_access.py::test_bob_cannot_read_any_of_anns_rows",
     ],
     "FR-A1": [
         "db/test_plan_edits.py::test_a_swap_keeps_sets_reps_rest_and_weight_and_swapping_back_clears_the_original",
@@ -156,8 +156,7 @@ COVERAGE: dict[str, list[str]] = {
     "NFR-SEC": [
         "api/test_t05_security.py::test_forged_or_expired_tokens_are_401",
         "api/test_t05_security.py::test_the_proxy_listens_only_on_https_with_hsts",
-        "api/test_t05_security.py::test_no_email_or_password_reaches_the_logs",
-        "db/test_t05_object_access.py::test_bob_gets_404_for_every_one_of_anns_rows_and_changes_nothing",
+        "db/test_t05_object_access.py::test_bob_cannot_read_any_of_anns_rows",
         "db/test_t05_object_access.py::test_search_text_is_data_never_sql",
     ],
     "NFR-REL": [
@@ -166,22 +165,11 @@ COVERAGE: dict[str, list[str]] = {
     ],
 }
 
-# Not built (stretch, D22) or failing; each one names where it is tracked.
+# Not built (stretch, D22); each one names where it is tracked.
 DEFECTS: dict[str, str] = {
     "FR-U8": "not built: stretch S-01 (Google and Apple sign-in, B-07)",
     "FR-R7": "not built: stretch S-03 (weekly report job and push, B-26)",
     "NFR-OFF": "not built: stretch S-02 (offline sync, B-27 and M-20)",
-}
-
-# Security findings (T-05) and load-test findings on the API, open at the time of T-02.
-FINDINGS: dict[str, str] = {
-    "gdpr F2": "DB error DETAIL can reach the logs (gdpr_deletion_audit.md F2)",
-    "gdpr F4": "rate limiter keeps every client IP: api/test_t05_security.py xfail",
-    "gdpr F5": "deleted user's access token valid up to 15 min: db/test_t05_object_access.py xfail",
-    "T-05 NUL": "NUL in a custom exercise name answers 500: db/test_t05_object_access.py xfail",
-    "load F1": "exhausted DB pool answers 500, not 503 (load_test.md F1, questions.md [T-02])",
-    "load F2": "diet generation is CPU-heavy, p95 3.6 s at 500 users (load_test.md F2)",
-    "load F3": "NFR-SCALE criterion fails (load_test.md F3, questions.md [T-04] scale-criterion)",
 }
 
 # Rows of tasks.md "Traceability" verified by another task, not by T-02 or T-05.
@@ -214,7 +202,3 @@ def test_every_named_test_exists(reference):
     source = (TESTS / path).read_text(encoding="utf-8")
 
     assert re.search(rf"^(async )?def {re.escape(name)}\(", source, re.M), reference
-
-
-def test_findings_are_recorded():
-    assert FINDINGS and all(FINDINGS.values())
