@@ -178,6 +178,7 @@ FINDINGS: dict[str, str] = {
     "gdpr F2": "DB error DETAIL can reach the logs (gdpr_deletion_audit.md F2)",
     "gdpr F4": "rate limiter keeps every client IP: api/test_t05_security.py xfail",
     "gdpr F5": "deleted user's access token valid up to 15 min: db/test_t05_object_access.py xfail",
+    "T-05 NUL": "NUL in a custom exercise name answers 500: db/test_t05_object_access.py xfail",
     "load F1": "exhausted DB pool answers 500, not 503 (load_test.md F1, questions.md [T-02])",
     "load F2": "diet generation is CPU-heavy, p95 3.6 s at 500 users (load_test.md F2)",
     "load F3": "NFR-SCALE criterion fails (load_test.md F3, questions.md [T-04] scale-criterion)",

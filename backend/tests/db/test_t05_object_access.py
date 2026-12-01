@@ -314,36 +314,59 @@ def test_bob_cannot_reference_anns_rows_in_his_own_writes(api, ann_rows):
     ],
 )
 def test_search_text_is_data_never_sql(api, q):
+    """The text matches names literally (no SQL, no LIKE wildcards): the totals equal the
+    names that contain it as plain text, and nothing changes."""
     headers = _login(api)
     exercises_before = _scalar("SELECT count(*) FROM exercise")
+    literal = "strpos(lower(name), lower(:q)) > 0"
+    expected_exercises = _scalar(
+        f"SELECT count(*) FROM exercise WHERE user_id IS NULL AND {literal}", q=q
+    )
+    expected_foods = _scalar(f"SELECT count(*) FROM food_item WHERE is_active AND {literal}", q=q)
 
     exercises = api.get(f"{V1}/exercises", params={"q": q}, headers=headers)
     foods = api.get(f"{V1}/foods", params={"q": q}, headers=headers)
 
     assert (exercises.status_code, foods.status_code) == (200, 200)
-    assert exercises.json()["total"] == 0 and foods.json()["total"] == 0
+    assert exercises.json()["total"] == expected_exercises
+    assert foods.json()["total"] == expected_foods
     assert _scalar("SELECT count(*) FROM exercise") == exercises_before
 
 
-def test_ids_and_text_out_of_range_are_422_never_500(api):
+def test_ids_out_of_range_are_422_never_500(api):
     headers = _login(api)
 
     answers = [
         api.get(f"{V1}/exercises/99999999999", headers=headers),
         api.get(f"{V1}/reports/-1", headers=headers),
-        api.post(
-            f"{V1}/exercises",
-            json={
-                "name": "bad\u0000name",
-                "difficulty_level": "beginner",
-                "equipment": "none",
-                "primary_muscle_group_id": 1,
-            },
-            headers=headers,
-        ),
+        api.get(f"{V1}/foods", params={"limit": 10_000}, headers=headers),
     ]
 
     assert [r.status_code for r in answers] == [422, 422, 422], [r.text for r in answers]
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason=(
+        "T-05 finding (API): a NUL character in a custom exercise name answers 500, while"
+        " api-rules.md Conventions require 422 for NUL in text"
+    ),
+)
+def test_a_nul_character_in_text_is_422(api):
+    headers = _login(api)
+
+    response = api.post(
+        f"{V1}/exercises",
+        json={
+            "name": "bad\u0000name",
+            "difficulty_level": "beginner",
+            "equipment": "none",
+            "primary_muscle_group_id": 1,
+        },
+        headers=headers,
+    )
+
+    assert response.status_code == 422, response.text
 
 
 # ---------------------------------------------------------------- passwords at rest
