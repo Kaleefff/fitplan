@@ -1,5 +1,6 @@
 # T-03: the recognition labels in the order production sends them to ai-service
 # (backend recognition_store.active_labels). evaluate.py --labels-file sends them in this order.
+# Snapshot of the T-03 run (504 foods); a new evaluation run needs a new dump.
 # Dumped on 2026-11-30 from the local database (postgres:17, collation en_US.utf8, alembic
 # 0006 (0007 adds only sync indexes), reference seed of database/seed/food_item.csv) with:
 #   SELECT recognition_label FROM food_item
