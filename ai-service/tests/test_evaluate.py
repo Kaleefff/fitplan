@@ -132,8 +132,9 @@ def test_unknown_labels_are_those_not_in_the_seed(tmp_path):
 
 
 def test_food_facts_come_from_the_seed():
+    n = len(load_labels(DEFAULT_CSV))
     facts = load_food_facts(DEFAULT_CSV)
-    assert len(facts) == 504
+    assert len(facts) == n
     assert facts["breaded pork cutlet"].kcal_per_100g == 267.0
     assert facts["potatoes, boiled"].kcal_per_100g == 86.0
     assert all(f.default_portion_g > 0 for f in facts.values())
@@ -676,8 +677,9 @@ def test_main_runs_after_confirmation_and_writes_one_row_per_photo(workspace, ca
     assert rows[0]["default_kcal_error_pct"] == f"{100 * abs(default - 110) / 110:.2f}"
     # b.jpg is not weighed: blank, not an empty list
     assert [rows[1][c] for c in ("gemini_grams", "default_grams", "kcal_error_pct")] == [""] * 3
+    n = len(load_labels(DEFAULT_CSV))
     out = capsys.readouterr().out
-    assert "504 labels in food_item.csv order; 3 photos (1 common, 1 polish, 1 gap)" in out
+    assert f"{n} labels in food_item.csv order; 3 photos (1 common, 1 polish, 1 gap)" in out
     assert "== common (1 photos) ==" in out
     assert "== polish (1 photos) ==" in out
     assert "== gap: what came back for dishes with no label ==" in out
@@ -705,8 +707,9 @@ def test_main_sends_the_labels_in_the_order_of_the_labels_file(workspace, capsys
 
     assert f.run(workspace, "--labels-file", str(path), "--yes") == 0
 
+    n = len(load_labels(DEFAULT_CSV))
     assert sent_labels(f.models[0]) == order
-    assert "504 labels in the order of labels.txt" in capsys.readouterr().out
+    assert f"{n} labels in the order of labels.txt" in capsys.readouterr().out
 
 
 def test_main_refuses_a_labels_file_that_changes_the_labels(workspace, capsys):
@@ -744,12 +747,21 @@ def test_labels_file_lists_every_problem(tmp_path):
     assert "food 08 and 3 more" in message
 
 
-def test_committed_labels_file_holds_exactly_the_seed_labels():
-    """The T-03 order: the same labels as food_item.csv, so only the prompt order changes."""
+def test_committed_labels_file_is_the_t03_snapshot():
+    """The record of what T-03 sent (2026-11-30, 504 foods), not the current seed.
+
+    Read line by line, not with read_labels_file: the seed has grown since (DB-19), so the
+    file no longer holds exactly the seed labels, and it is not regenerated.
+    """
+    path = DEFAULT_RESULTS / "labels_t03.txt"
+    lines = [line.strip() for line in path.read_text(encoding="utf-8").splitlines()]
+    labels = [line for line in lines if line and not line.startswith("#")]
     seed = load_labels(DEFAULT_CSV)
-    labels = read_labels_file(DEFAULT_RESULTS / "labels_t03.txt", seed)
-    assert sorted(labels) == sorted(seed)
-    assert labels != seed  # the database order, not the file order
+    assert len(labels) == 504
+    assert len(set(labels)) == len(labels)
+    assert set(labels) <= set(seed)
+    kept = set(labels)
+    assert labels != [label for label in seed if label in kept]  # the database order
 
 
 def test_compare_still_reads_the_d05_result_files():
