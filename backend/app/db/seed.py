@@ -19,7 +19,8 @@ Foods (DB-04): `suitable_meal_types` lists meal types separated by `;`; `categor
 (at least one) and `allergens` (may be empty) list names the same way, and the food's
 category and allergen links are synced like the exercise links. `source` cites where
 the values per 100 g come from (`FDC:<id>` for USDA FoodData Central, `SLV:<number>` for
-the Swedish Food Agency); it is checked but not stored. `is_active` and
+the Swedish Food Agency, `FDC:<id1>;<id2>;<id3>…` with at least 3 ids for the per-nutrient
+median of FDC Branded Foods products, DB-19); it is checked but not stored. `is_active` and
 `recognition_label` are not in the file, so a load never changes them, with one
 exception (A-01, D25): every food without a recognition label gets lower(name), as
 migration 0005 gave the foods that existed then; a label already set, by the migration,
@@ -95,7 +96,8 @@ FOOD_CATEGORY: Table = FoodItemCategory.__table__
 FOOD_ALLERGEN: Table = FoodItemAllergen.__table__
 FOOD_EXTRA = ("categories", "allergens", "source")
 FOOD_NOT_IN_FILE = ("id", "is_active", "recognition_label")
-FOOD_SOURCE = re.compile(r"(FDC|SLV):[1-9][0-9]*")
+# one FDC or SLV entry, or the median of 3 or more FDC Branded Foods products (DB-19)
+FOOD_SOURCE = re.compile(r"(FDC|SLV):[1-9][0-9]*|FDC:[1-9][0-9]*(;[1-9][0-9]*){2,}")
 FOOD_LABEL = FOOD.c.recognition_label
 FOOD_LABEL_RESULT = f"{FOOD.name}.{FOOD_LABEL.name}"
 MAX_LABEL_CHARS: int = FOOD_LABEL.type.length  # VARCHAR(100)
@@ -424,7 +426,10 @@ def load_foods(conn: Connection, seed_dir: Path) -> list[TableResult]:
             )
         source = row.pop("source").strip()
         if not FOOD_SOURCE.fullmatch(source):
-            raise SeedError(f"{where}: source {source!r} is not FDC:<id> or SLV:<number>")
+            raise SeedError(
+                f"{where}: source {source!r} is not FDC:<id>, SLV:<number> or"
+                " FDC:<id1>;<id2>;<id3> (at least 3 ids)"
+            )
         categories[name] = link_ids(where, row.pop("categories"), category_ids, "categories", True)
         allergens[name] = link_ids(where, row.pop("allergens"), allergen_ids, "allergens", False)
 

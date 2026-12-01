@@ -472,6 +472,8 @@ def test_a_reload_keeps_is_active(db, food_seed):
         ("breakfast;lunch,true", "lunch;lunch,true", "listed twice"),
         ("dish,lunch", "starter,lunch", "not a valid DietRole"),
         (",SLV:1068", ",USDA", "source 'USDA'"),
+        (",SLV:1068", ",FDC:1068;1069", "source 'FDC:1068;1069'"),  # a median needs 3 ids
+        (",SLV:1068", ",SLV:1068;1069;1070", "source 'SLV:1068;1069;1070'"),
         ("150,50,300,10", "150,50,300,", r"empty \['portion_step_g'\]"),
         ("true,true,150", "false,true,150", "food_item_check"),
         ("350,200,500,50", "550,200,500,50", "food_item_check1"),
@@ -486,6 +488,15 @@ def test_broken_food_file_changes_nothing(db, food_seed, old, new, message):
         run(db, food_seed)
 
     assert snapshot(db) == before
+
+
+def test_food_source_may_list_three_or_more_branded_ids(db, food_seed):
+    """DB-19: the median of FDC Branded Foods products cites every product."""
+    replace_line(food_seed / "food_item.csv", ",SLV:1068", ",FDC:2413194;2280958;2269831")
+
+    run(db, food_seed)
+
+    assert food_row(db, "Goulash").is_active is True
 
 
 # ---------------------------------------------------------------- recognition labels (A-01)

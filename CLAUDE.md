@@ -30,6 +30,7 @@ Merged code wins for what already exists (names, types, constraints, file layout
 - API (Maksym): `backend/app/` except `db/`, including the pure domain functions in `backend/app/domain/`.
 - APP (Oleksandr): `mobile/`.
 - Exception (D24): API may write repositories in `backend/app/db/` when DATA is the bottleneck. Every change in `backend/app/db/` needs DATA's review.
+- Exception (D30): for stage 6 (FR-P11–P16, post-course), Kyryl writes both the DATA and the API parts (B-30, B-31 included). Every PR is still reviewed by another member. APP stays with Oleksandr.
 - `docs/` changes go in a `docs/` branch, approved by every role they touch.
 
 ## Workflow

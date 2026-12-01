@@ -1,5 +1,6 @@
 """A-01: scripts/measure_latency.py without a network (httpx.MockTransport)."""
 
+import csv
 import json
 
 import httpx
@@ -28,8 +29,10 @@ def test_labels_are_lower_names_without_duplicates_in_file_order(tmp_path):
 
 
 def test_seed_csv_gives_one_label_per_food():
+    with DEFAULT_CSV.open(encoding="utf-8", newline="") as file:
+        n = sum(1 for _ in csv.DictReader(file))  # foods in the seed
     labels = load_labels(DEFAULT_CSV)
-    assert len(labels) == 504
+    assert len(labels) == n
     assert all(label == label.lower() and 0 < len(label) <= 100 for label in labels)
 
 
