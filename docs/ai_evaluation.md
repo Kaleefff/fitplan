@@ -1,4 +1,4 @@
-# AI recognition evaluation (D-05)
+# AI recognition evaluation (D-05, T-03)
 
 Feasibility of meal photo recognition with the Gemini API (D25) for FR-N1–N4 and NFR-PERF.
 Measured on 2026-11-20 with the code of `ai-service` `/predict`. T-03 reruns this evaluation
@@ -152,6 +152,131 @@ photos of run A, although the prompt asks for listed labels only:
 ai-service drops such an item completely (D25, `algorithms.md` 11), even when one of its
 alternatives is on the list. That is how c20 lost its bread in run A.
 
+## T-03 rerun (2026-11-30)
+
+T-03 reran the configuration of run A on the final pipeline (`tasks.md` T-03).
+
+| | |
+| --- | --- |
+| Date | 2026-11-30 |
+| Code | main `9512710`. `ai-service/app/`, `database/seed/food_item.csv` and the backend matcher (`backend/app/db/repositories/recognition.py`) are unchanged since D-05 |
+| Configuration | as run A: `gemini-3.1-flash-lite`, media resolution `medium`, thinking `minimal`, timeout 7 s |
+| Model version | `gemini-3.1-flash-lite` for every photo, as in run A. The API returns no finer version |
+| Photos | the 20 of D-05 (c01–c20); no new photos |
+| Weighed meals | none; no food has a recorded weight (scale or package label) |
+| Label order | the production order (below) |
+
+**Label order.** Production sends the labels ordered by `recognition_label` in the
+database collation (`en_US.utf8`, backend `recognition_store.active_labels`). D-05 sent
+them in the order of `food_item.csv`.
+- **What changes:** the prompt text only. The 504 labels and the prompt tokens are the same.
+- **How T-03 sends them:** in the production order, from
+  `ai-service/eval/results/labels_t03.txt` (`evaluate.py --labels-file`). The file was
+  dumped from the database with the query in its header.
+
+**Scoring checked against the backend.** `evaluate.py` turns an answer into grams as
+`SqlRecognitionMatcher.match` does (`algorithms.md` 11):
+- the same label key (trimmed, lower case);
+- the `default_portion_g` fallback when the model gives no grams;
+- the detections of one food summed.
+
+It differs only in rounding (the backend rounds to 0.1 g per item and 0.01 kcal) and in
+the 99,999.9 g clamp.
+
+### T-03 results
+
+With no new photos, "all photos" and "the old 20 only" are the same set, so the table has
+one T-03 column. The metrics are those of D-05 (Method).
+
+| | A (D-05) | T-03 |
+| --- | --- | --- |
+| Label hit | 76/78 (97.4 %) | 74/78 (94.9 %) |
+| **Label or alternatives hit** (≥ 80 %) | 76/78 (97.4 %) | **76/78 (97.4 %)** |
+| All foods found | 18/20 | 18/20 |
+| Extra items (per photo) | 3 (0.15) | 3 (0.15) |
+| Latency median / p95 / max | 2.57 / 3.31 / 3.74 s | 2.81 / 3.69 / 3.94 s |
+| Calls over 7 s | 0 | 0 |
+| Timeouts / errors | 0 / 0 | 0 / 0 |
+| Prompt / output / thinking tokens (mean) | 3,335 / 296 / 0 | 3,335 / 304 / 0 |
+| Cost per 1000 scans | $1.28 | $1.29 |
+
+### Gram and kcal error
+
+`evaluate.py` reports each error two ways, over the weighed foods:
+- **Gemini grams:** each item's grams, or its label's `default_portion_g` when the model
+  gave none. Items whose label is accepted for a weighed food are summed.
+- **Default portions only:** every item at its label's `default_portion_g`, as if the
+  model had estimated no grams. This is the baseline that Gemini's grams must beat.
+
+Both use the same matching. A meal counts for the kcal error only when every food on it
+was weighed.
+
+| | Gemini grams | Default portions only |
+| --- | --- | --- |
+| Gram error, median and p90 (g and %) | not measured | not measured |
+| kcal error per meal, median and mean (%) | not measured | not measured |
+| n | 0 weighed foods, 0 weighed meals | 0 weighed foods, 0 weighed meals |
+| Reference weights | none | none |
+
+**Still not measured:** no meal was weighed (see Limits).
+
+### Drift against run A
+
+**Same labels 11/20; same labels and alternatives 1/20** (`evaluate.py --compare`). For
+comparison, run A repeated on its first 10 photos was the same on 10/10.
+
+Most changed labels swap one accepted label for another, which leaves the hit rates
+unchanged:
+- c01, c04: `gouda` → `edam`, `emmental (swiss cheese)`
+- c05: `lean ground beef, cooked` → `ground beef 80/20, cooked`
+- c08: `carrots, boiled` and `green peas, boiled` → `mixed vegetables, frozen, boiled`
+- c16: `white rice, cooked` → `fried rice`
+- c19: `multigrain bread` → `whole wheat bread`
+
+**Cause unknown.** T-03 changed both the date and the label order of the prompt, so the
+drift cannot be split between the model and the order. That the alternatives changed on
+19 of 20 photos suggests that the order matters. A run in the old order would settle it;
+it was not done.
+
+### T-03 verdict
+
+| Criterion | T-03 | |
+| --- | --- | --- |
+| Label or alternatives hit ≥ 80 % (common) | 97.4 % | pass |
+| p95 latency < 10 s in-process | 3.69 s | pass |
+| Timeouts ≤ 5 % | 0/20 | pass |
+| Production budget `GEMINI_TIMEOUT_S` = 7 s | 7 s | pass |
+| Gram and kcal error | not measured | report only: `requirements.md` sets no threshold |
+
+**The D-05 choice stands:** the defaults stay the same.
+
+### T-03 misses and extras
+
+| Photo | A | T-03 |
+| --- | --- | --- |
+| c05 patty, rice, fries | extra `cream of mushroom soup` (the sauce) | same |
+| c09 shrimp, spaghetti | — | pasta only as an alternative (label `pasta with vegetables`) |
+| c11 chicken thigh, rice, cucumber salad | missed the peas | same |
+| c13 potatoes, kiełbasa, mushrooms | extra `spinach, raw` (parsley) | same |
+| c17 tuna sandwich | — | mayonnaise only as an alternative (of `mustard`) |
+| c19 chicken bowl | — | missed the lettuce |
+| c20 roast beef, salad, bread | missed the bread; extra `pesto` (the chimichurri) | bread found (`whole wheat bread`); extra `pesto` |
+
+**What the score sums to:**
+- Gained: the bread of c20.
+- Lost: the lettuce of c19.
+- The label or alternatives hit stays at 76/78.
+- The two foods found only as alternatives (c09, c17) explain why the label hit fell from
+  76 to 74.
+
+**Labels outside the list,** by photo:
+- c05 `mushroom, cooked` (new; the list has `mushrooms, cooked`)
+- c17 `brioche` (as in run A)
+- c20 `chimichurri` (as in run A)
+
+Run A's `octopus, cooked` (c14) and `sourdough bread` (c20) did not come back. The result
+file does not say whether each dropped label was an item's or an alternative's.
+
 ## Choice
 
 | | Choice | Reason |
@@ -183,7 +308,8 @@ seed.
 
 **What this evaluation cost:** 73 billed calls (dry run 3, A 20, B 20, C 20, repeat 10),
 plus a few calls of a run that was interrupted: about $0.15. The 22 calls that ended in
-HTTP 400 (run C with thinking `minimal`, and two probes) were not billed.
+HTTP 400 (run C with thinking `minimal`, and two probes) were not billed. T-03 added 20
+billed calls, none retried: about $0.03 (20 × (3,335 × $0.25 + 304 × $1.50) / 1M).
 
 ## Label gaps (proposal for a seed follow-up)
 
@@ -217,7 +343,13 @@ behaviour that D25 and `algorithms.md` 11 describe, so it needs a change request
 - **No Polish meals:** accuracy on Polish dishes is unknown. The label gaps above suggest
   it would be lower than on these photos.
 - **No weighed meals:** the gram and kcal errors, the part of FR-N2 that decides
-  nutrition, are not measured. The gram estimates look plausible but are unverified.
+  nutrition, are not measured. Neither D-05 nor T-03 (2026-11-30) had a meal with
+  recorded weights (n = 0). The gram estimates look plausible but are unverified.
+  `evaluate.py` reports both errors, with the default-portions baseline, once the
+  manifest has recorded weights.
+- **Drift of unknown cause:** T-03 changed both the date and the label order, so the
+  labels that changed on 9 of the 20 photos cannot be attributed to the model or to the
+  order.
 - **Generous ground truth:** the accepted labels are generous where the photo cannot
   tell (the kind of bread, the fat level of a cheese). A stricter key would give lower hit
   rates.
@@ -226,9 +358,9 @@ behaviour that D25 and `algorithms.md` 11 describe, so it needs a change request
 - **Prices** are those of 2026-11-11 and ignore the implicit-cache discount (run B had
   some cached prompt tokens).
 
-**T-03** reruns `evaluate.py` on the final pipeline, with weighed meals so that the gram
-and kcal errors are measured (`tasks.md` T-03). More photos and more photographers would
-also narrow the uncertainty of the hit rates.
+**T-03** reran `evaluate.py` on the final pipeline on 2026-11-30 (T-03 rerun, above), on
+the same 20 photos and without weighed meals. More photos, more photographers and weighed
+meals would narrow the uncertainty of the hit rates and measure the gram and kcal errors.
 
 ## Reproduce
 
@@ -243,4 +375,15 @@ uv run python -m scripts.evaluate --model gemini-3.1-flash-lite --resolution med
 uv run python -m scripts.evaluate --compare eval/results/gemini-3.1-flash-lite_medium.csv eval/results/gemini-3.1-flash-lite_medium_repeat.csv
 ```
 
-The results are in `ai-service/eval/results/`, one CSV per run.
+T-03, with the labels in the production order:
+
+```sh
+uv run python -m scripts.evaluate --model gemini-3.1-flash-lite --resolution medium --thinking minimal --timeout 7 --labels-file eval/results/labels_t03.txt --tag t03
+uv run python -m scripts.evaluate --compare eval/results/gemini-3.1-flash-lite_medium.csv eval/results/gemini-3.1-flash-lite_medium_t03.csv
+```
+
+To refresh `labels_t03.txt` after the food seed changes, rerun the query in its header
+against a migrated and seeded database. `evaluate.py` refuses a file whose labels differ
+from `food_item.csv`.
+
+The results are in `ai-service/eval/results/`, one CSV per run, plus `labels_t03.txt`.

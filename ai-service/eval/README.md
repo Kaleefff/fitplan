@@ -23,6 +23,11 @@ Columns: `photo`, `set`, `expected`, `grams`, `source`, `note`.
 | `source` | `own`, or the Wikimedia Commons file URL |
 | `note` | ignored by the script; `weigh` marks the meals to weigh |
 
+T-03 (2026-11-30) added no meals; new meals go in as `c21` onward in `common`. `note`
+records where the grams come from: `weighed T-03, source: scale record` or
+`weighed T-03, source: package label`, or `not weighed`. `results/labels_t03.txt` holds the
+labels in the production order, for `--labels-file`.
+
 `tests/test_evaluate.py` checks that every label in the manifest exists in the seed, so a
 typo fails CI, not a paid run.
 
