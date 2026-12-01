@@ -207,6 +207,7 @@ async def test_every_review_runs_on_a_fixture_that_fills_every_large_table(seede
     """Not vacuous: every method runs, sends SQL and reads rows of every filled table."""
     conn, context = seeded
     assert context.active_session_ids and context.workout_id and context.exercise_id
+    assert context.active_diet_plan_id
     assert context.nutrition_log_id and context.level and context.equipment
     assert context.workout_uuid and context.nutrition_log_uuid and context.body_metrics_uuid
     # the middle change of 260 (180 meal logs in the last 60 days) is weeks back, not at an end

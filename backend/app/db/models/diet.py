@@ -29,11 +29,13 @@ from app.db.enums import (
     DIET_TYPE,
     GOAL_TYPE,
     MEAL_TYPE,
+    PLAN_SOURCE,
     PLAN_STATUS,
     DietRole,
     DietType,
     GoalType,
     MealType,
+    PlanSource,
     PlanStatus,
 )
 
@@ -160,6 +162,8 @@ class DietPlan(Base):
     carbs_goal: Mapped[Decimal] = mapped_column(Numeric(6, 2))
     status: Mapped[PlanStatus] = mapped_column(PLAN_STATUS, server_default=text("'draft'"))
     dietary_restrictions: Mapped[str | None] = mapped_column(String(500))
+    # D28: own targets or an own diet (FR-P12) are 'custom'; never changes after creation
+    source: Mapped[PlanSource] = mapped_column(PLAN_SOURCE, server_default=text("'generated'"))
 
 
 class Meal(Base):

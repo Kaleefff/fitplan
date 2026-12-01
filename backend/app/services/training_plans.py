@@ -5,11 +5,12 @@ module loads its inputs and stores its result. Generation and acceptance take th
 user's row lock, so two requests of one user never interleave.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import Decimal
+from enum import StrEnum
 from typing import Protocol
 from zoneinfo import ZoneInfo
 
@@ -57,6 +58,7 @@ class SessionExerciseView:
     planned_weight: Decimal | None
     rest_seconds: int
     original_exercise_id: int | None  # the planned exercise before a swap (4.9)
+    injury_warning: bool = False  # 13.1: an active injury excludes it (4.3 rules 1-3)
 
 
 @dataclass(frozen=True)
@@ -83,6 +85,7 @@ class PlanView:
     status: str
     skipped_muscle_groups: tuple[str, ...]
     sessions: tuple[SessionView, ...]
+    source: str = "generated"  # D28: "generated" or "custom" (an own plan, FR-P11)
 
 
 @dataclass(frozen=True)
@@ -95,6 +98,63 @@ class SwapContext:
     experience_level: DifficultyLevel  # the plan's snapshot
     equipment: Equipment  # the plan's snapshot
     session_exercise_ids: frozenset[int]  # every exercise in the session, current included
+
+
+# ---------------------------------------------------------------- own plans (D28, 13)
+
+
+class PlanWriteError(StrEnum):
+    """Why a store write of an own plan or a structural edit stored nothing (13.1-13.3).
+    The service maps them: NOT_FOUND 404; ARCHIVED, LAST_SESSION, WEEKDAY_TAKEN 409; the
+    rest 422 `validation_error` with this value as `details[].code`."""
+
+    NOT_FOUND = "not_found"  # no such plan or session of this user
+    ARCHIVED = "archived"
+    UNKNOWN_EXERCISE = "unknown_exercise"
+    UNKNOWN_FOOD = "unknown_food"
+    DUPLICATE = "duplicate"
+    UNKNOWN_ID = "unknown_id"
+    LAST_SESSION = "last_session"
+    WEEKDAY_TAKEN = "weekday_taken"
+    EMPTY_PLAN = "empty_plan"
+    TOO_LARGE = "too_large"
+
+
+@dataclass(frozen=True)
+class Rejected:
+    error: PlanWriteError
+    # body path of the offending value, e.g. ("sessions", 1, "exercises", 0, "exercise_id")
+    at: tuple[str | int, ...] = ()
+
+
+@dataclass(frozen=True)
+class PlannedExerciseIn:
+    """One planned exercise with final values; `id` names an existing row (13.3 merge)."""
+
+    exercise_id: int
+    sets: int
+    reps: int
+    rest_seconds: int
+    weight: Decimal | None  # None stores NULL (baseline, algorithms.md 6)
+    id: int | None = None
+
+
+@dataclass(frozen=True)
+class CustomSessionIn:
+    day_of_week: int
+    session_name: str
+    exercises: tuple[PlannedExerciseIn, ...]
+
+
+@dataclass(frozen=True)
+class CustomPlanIn:
+    """13.1 with the defaults already applied by the service."""
+
+    plan_name: str
+    goal: Goal
+    experience_level: DifficultyLevel
+    equipment: Equipment
+    sessions: tuple[CustomSessionIn, ...]
 
 
 class TrainingPlanStore(Protocol):
@@ -149,6 +209,40 @@ class TrainingPlanStore(Protocol):
 
     async def profile_limits(self, user_id: int) -> tuple[DifficultyLevel, Equipment] | None:
         """The profile's experience level and equipment; None without a profile."""
+        ...
+
+    # Own plans and structural edits (13.1, 13.3). Call `lock_user` first. Each write
+    # checks owner and status, then references, and writes nothing when it rejects.
+
+    async def create_custom_draft(self, user_id: int, plan: CustomPlanIn) -> int | Rejected:
+        """The new draft's id (source custom), replacing the previous draft (4.8)."""
+        ...
+
+    async def add_session(
+        self, user_id: int, plan_id: int, day_of_week: int, session_name: str
+    ) -> int | Rejected:
+        """The new, empty session's id."""
+        ...
+
+    async def delete_session(self, user_id: int, session_id: int) -> Rejected | None: ...
+
+    async def rename_session(
+        self, user_id: int, session_id: int, session_name: str
+    ) -> Rejected | None: ...
+
+    async def set_plan_fields(
+        self, user_id: int, plan_id: int, plan_name: str, goal: Goal
+    ) -> Rejected | None: ...
+
+    async def replace_session_exercises(
+        self, user_id: int, session_id: int, entries: Sequence[PlannedExerciseIn]
+    ) -> Rejected | None:
+        """The session's whole list, merged by id (13.3)."""
+        ...
+
+    async def renumber_sessions(self, plan_id: int) -> None:
+        """`num_training_days`, `session_order` and `estimated_duration` from the rows,
+        after a move (`set_weekday`) or a `set_session_exercise`."""
         ...
 
 

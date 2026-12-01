@@ -5,7 +5,7 @@ section 2 for the stored profile; this module loads the inputs and stores the re
 Generation and acceptance take the user's row lock.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
@@ -16,10 +16,11 @@ from zoneinfo import ZoneInfo
 from anyio import to_thread
 
 from app.core.errors import AppError, ErrorCode
-from app.domain.constants import PLAN_DURATION_DAYS, DietType
+from app.domain.constants import PLAN_DURATION_DAYS, DietType, Goal, MealType
 from app.domain.diet import FoodInfo, GeneratedDietPlan, InsufficientFoodsError, generate_diet_plan
 from app.domain.nutrition import NutritionTargets, calculate_targets
 from app.services.profile import ProfileView
+from app.services.training_plans import Rejected
 
 
 @dataclass(frozen=True)
@@ -34,6 +35,7 @@ class MealItemView:
     food_item_id: int
     name: str
     grams: Decimal
+    allergy_warning: bool = False  # 13.2: the food has an allergen of the plan's user
 
 
 @dataclass(frozen=True)
@@ -67,6 +69,43 @@ class DietPlanView:
     status: str
     dietary_restrictions: str | None
     meals: tuple[MealView, ...]
+    source: str = "generated"  # D28: "generated" or "custom" (own targets or diet, FR-P12)
+
+
+# ---------------------------------------------------------------- own plans (D28, 13.2)
+
+
+@dataclass(frozen=True)
+class MealItemIn:
+    food_item_id: int
+    grams: Decimal  # rounded to 0.1 g by the store, as nutrition logs
+
+
+@dataclass(frozen=True)
+class PlannedMealIn:
+    """One meal with final values (13.2 defaults applied); `id` names an existing meal of
+    the same day (13.3 merge). Its items are always replaced as a whole."""
+
+    day_index: int
+    meal_type: MealType
+    planned_time: time
+    items: tuple[MealItemIn, ...]
+    id: int | None = None
+
+
+@dataclass(frozen=True)
+class CustomDietPlanIn:
+    """13.2 with the defaults and the macro split already applied by the service."""
+
+    name: str
+    goal: Goal
+    diet_type: DietType
+    meals_per_day: int
+    daily_cal_goal: int
+    protein_goal: Decimal
+    fat_goal: Decimal
+    carbs_goal: Decimal
+    meals: tuple[PlannedMealIn, ...] = ()
 
 
 class DietPlanStore(Protocol):
@@ -96,6 +135,32 @@ class DietPlanStore(Protocol):
     async def get_active(self, user_id: int) -> DietPlanView | None: ...
 
     async def activate(self, user_id: int, plan_id: int, start: date, end: date) -> None: ...
+
+    # Own targets and diets, structural edits (13.2, 13.3). Call `lock_user` first. Each
+    # write checks owner and status, then references, and writes nothing when it rejects
+    # (`Rejected` and `PlanWriteError` of app.services.training_plans).
+
+    async def create_custom_draft(self, user_id: int, plan: CustomDietPlanIn) -> int | Rejected:
+        """The new draft's id (source custom), replacing the previous draft (4.8)."""
+        ...
+
+    async def set_plan_fields(
+        self,
+        user_id: int,
+        plan_id: int,
+        name: str,
+        goal: Goal,
+        daily_cal_goal: int,
+        protein_goal: Decimal,
+        fat_goal: Decimal,
+        carbs_goal: Decimal,
+    ) -> Rejected | None: ...
+
+    async def replace_day_meals(
+        self, user_id: int, plan_id: int, day_index: int, meals: Sequence[PlannedMealIn]
+    ) -> Rejected | None:
+        """The day's whole list of meals, merged by id (13.3)."""
+        ...
 
 
 DietPlanUnitOfWork = Callable[[], AbstractAsyncContextManager[DietPlanStore]]
