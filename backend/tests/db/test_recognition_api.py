@@ -224,6 +224,71 @@ def _food_id(name: str) -> int:
         ).scalar_one()
 
 
+def _own_food(api, headers, name: str, allergen: str | None = None) -> dict:
+    allergens = [] if allergen is None else [_allergen_id(allergen)]
+    body = {
+        "name": name,
+        "cals_per_100g": 400,
+        "protein_per_100g": 20,
+        "fat_per_100g": 10,
+        "carbs_per_100g": 50,
+        "is_vegetarian": True,
+        "allergen_ids": allergens,
+    }
+    response = api.post("/api/v1/foods", json=body, headers=headers)
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def _allergen_id(name: str) -> int:
+    with deletion._sync_engine().connect() as db:
+        return db.execute(text("SELECT id FROM allergen WHERE name = :n"), {"n": name}).scalar_one()
+
+
+def test_the_review_picks_the_users_own_food_but_never_another_users(api, provider):
+    """B-31, FR-N3: an own food is picked like a database one, with its own allergens;
+    another user's own food is 422 `not_found`. Matching by label never finds an own
+    food (an own food has no label, D29)."""
+    headers = _login(api, allergy="Milk")
+    mine = _own_food(api, headers, "Homemade milk bar", allergen="Milk")
+    bob = _login(api, "bob@example.com")
+    theirs = _own_food(api, bob, "Bob's bar")
+    provider.detections = (
+        Detection(OIL, 0.6, 10.0, ()),
+        Detection("homemade milk bar", 0.9, 50.0, ()),  # its lowercase name is no label
+    )
+    recognition = _upload(api, headers).json()
+    url = f"{RECOGNITIONS}/{recognition['id']}"
+    assert recognition["recognised_items"][1]["food_item_id"] is None
+
+    added = api.post(
+        f"{url}/items", json={"food_item_id": mine["id"], "grams": 50}, headers=headers
+    )
+    assert added.status_code == 200, added.text
+    item = added.json()["recognised_items"][2]
+    assert (item["food_item_id"], item["name"], item["grams"]) == (mine["id"], mine["name"], 50.0)
+    assert (item["nutrition"]["kcal"], item["allergy_warning"]) == (200.0, True)
+    picked = api.patch(
+        f"{url}/items/1", json={"food_item_id": theirs["id"], "grams": 50}, headers=headers
+    )
+    assert picked.status_code == 422, picked.text
+    assert [(d["field"], d["code"]) for d in picked.json()["details"]] == [
+        ("body.food_item_id", "not_found")
+    ]
+    other = api.post(
+        f"{url}/items", json={"food_item_id": theirs["id"], "grams": 5}, headers=headers
+    )
+    assert other.status_code == 422, other.text
+    assert api.delete(f"{url}/items/1", headers=headers).status_code == 200
+
+    confirmed = api.post(f"{url}/confirm", headers=headers)
+
+    assert confirmed.status_code == 201, confirmed.text
+    assert sorted(i["food_item_id"] for i in confirmed.json()["items"]) == sorted(
+        [recognition["recognised_items"][0]["food_item_id"], mine["id"]]
+    )
+
+
 def test_review_then_confirm_writes_the_log_and_deletes_the_document(
     api, provider, buffer, tmp_path
 ):

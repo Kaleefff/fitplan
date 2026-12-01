@@ -399,6 +399,7 @@ function food(
     portion_step_g: 10,
     category_ids: [],
     allergen_ids: allergenIds,
+    is_custom: false,
   };
 }
 
@@ -580,6 +581,7 @@ function confirmScan(scan: StoredScan, body: Record<string, unknown>): Schemas['
     hunger_level_after: hunger('hunger_level_after'),
     logged_at: new Date().toISOString(),
     items: items.map((item) => ({ food_item_id: item.food_item_id!, name: item.name, grams: item.grams })),
+    custom_items: [],
   };
 }
 

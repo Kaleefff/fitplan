@@ -120,6 +120,7 @@ def api(migrated_db, buffer, tmp_path) -> Iterator[TestClient]:  # noqa: F811
         library=SqlLibraryRepository(factory),
         nutrition_logs=SqlNutritionLogUnitOfWork(factory),
         custom_exercises=SqlCustomExerciseRepository(factory),
+        custom_foods=SqlCustomFoodRepository(factory),
     )
     # used only on the TestClient's event loop
     mongo = AsyncMongoClient(**get_settings().mongo_client_kwargs(), serverSelectionTimeoutMS=1000)

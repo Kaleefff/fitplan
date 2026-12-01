@@ -45,6 +45,8 @@ def suggest(remaining, foods, daily=2000, planned=(), logged=(), **filters):
         diet_type=filters.get("diet_type", OMNIVORE),
         allergen_ids=frozenset(filters.get("allergens", ())),
         excluded_food_ids=frozenset(filters.get("excluded", ())),
+        custom_plan=filters.get("custom_plan", False),
+        planned_foods=filters.get("planned_foods", ()),
     )
 
 
@@ -169,6 +171,55 @@ def test_planned_meals_not_logged_and_still_allowed():
     assert [(s.meal_id, s.food_item_id, s.name, s.grams) for s in meals] == [
         (10, None, "Meal 10", 250)
     ]
+
+
+def _meal(id_, items, meal_type=MealType.LUNCH):
+    return PlannedMealInfo(id_, meal_type, f"Meal {id_}", items, (500, 40, 15, 50))
+
+
+def _planned_ids(result) -> list[int]:
+    return [s.meal_id for s in result.suggestions if s.kind == SuggestionKind.PLANNED_MEAL]
+
+
+def test_own_plan_meals_count_foods_active_and_free_of_allergens_only():
+    """10 step 1 (B-31): in an own plan, an own food and a database food alike are allowed
+    while active and free of the user's allergens; meal type, diet type and excluded foods
+    are not checked. Single foods stay the database `foods` (D29)."""
+    database = [food(1), food(2, meal_types=frozenset({MealType.BREAKFAST}))]
+    own = food(500, role=DietRole.OTHER, allergen_ids=frozenset({NUTS}))  # an own food
+    old = food(501, role=DietRole.OTHER, is_active=False)  # an own food, deactivated
+    meat = food(502, role=DietRole.OTHER)  # an own food, not vegetarian
+    planned = [
+        _meal(10, ((500, 100),)),  # own food: allowed
+        _meal(11, ((2, 100), (502, 100))),  # breakfast-only and non-vegetarian: allowed
+        _meal(12, ((1, 100),)),  # excluded, still allowed in an own plan
+        _meal(13, ((501, 100),)),  # inactive: not allowed
+        _meal(14, ((404, 100),)),  # not visible to the user: not allowed
+    ]
+    filters = dict(planned=planned, excluded=[1], diet_type=DietType.VEGETARIAN)
+
+    own_plan = suggest(
+        (700, 50, 20, 80),
+        database,
+        custom_plan=True,
+        planned_foods=[*database, own, old, meat],
+        **filters,
+    )
+    with_allergy = suggest(
+        (700, 50, 20, 80),
+        database,
+        custom_plan=True,
+        planned_foods=[*database, own, old, meat],
+        allergens=[NUTS],
+        **filters,
+    )
+    generated = suggest((700, 50, 20, 80), database, **filters)
+
+    assert sorted(_planned_ids(own_plan)) == [10, 11, 12]
+    assert sorted(_planned_ids(with_allergy)) == [11, 12]
+    assert _planned_ids(generated) == []  # 5.2: own foods unknown, 1 excluded, 2 not lunch
+    single = {s.food_item_id for s in own_plan.suggestions if s.kind == SuggestionKind.FOOD}
+    assert single <= {1, 2}  # never an own food
 
 
 # ---------------------------------------------------------------- property (Done of B-22)

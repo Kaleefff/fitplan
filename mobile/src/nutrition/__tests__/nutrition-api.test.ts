@@ -63,6 +63,7 @@ const food = (id: number, kcal: number): FoodItem => ({
   portion_step_g: 10,
   category_ids: [],
   allergen_ids: [],
+  is_custom: false,
 });
 
 describe('nutrition API helpers (M-14)', () => {

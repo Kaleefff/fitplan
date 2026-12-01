@@ -102,10 +102,22 @@ class LibraryService:
         return exercise
 
     async def foods(
-        self, user_id: int, *, q: str | None, category_id: int | None, limit: int, offset: int
+        self,
+        user_id: int,
+        *,
+        custom_only: bool = False,
+        q: str | None,
+        category_id: int | None,
+        limit: int,
+        offset: int,
     ) -> Page[FoodRow]:
         return await self._library.list_foods(
-            user_id, q=q, category_id=category_id, limit=limit, offset=offset
+            user_id,
+            custom_only=custom_only,
+            q=q,
+            category_id=category_id,
+            limit=limit,
+            offset=offset,
         )
 
     async def food(self, user_id: int, food_id: int) -> FoodRow:

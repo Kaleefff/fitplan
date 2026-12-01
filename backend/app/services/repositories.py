@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.db.repositories.analytics import SqlAnalyticsUnitOfWork
 from app.db.repositories.body_metrics import SqlBodyMetricsUnitOfWork
 from app.db.repositories.custom_exercises import SqlCustomExerciseRepository
+from app.db.repositories.custom_foods import SqlCustomFoodRepository
 from app.db.repositories.diet_plans import SqlDietPlanUnitOfWork
 from app.db.repositories.library import SqlLibraryRepository
 from app.db.repositories.nutrition_logs import SqlNutritionLogUnitOfWork
@@ -25,6 +26,7 @@ from app.services.analytics import AnalyticsUnitOfWork
 from app.services.auth import UserRepository
 from app.services.body_metrics import BodyMetricsUnitOfWork
 from app.services.custom_exercises import CustomExerciseWriter
+from app.services.custom_foods import CustomFoodWriter
 from app.services.diet_plans import DietPlanUnitOfWork
 from app.services.library import LibraryReader
 from app.services.nutrition import ProfileReader
@@ -57,6 +59,7 @@ class Repositories:
     library: LibraryReader
     nutrition_logs: NutritionLogUnitOfWork
     custom_exercises: CustomExerciseWriter
+    custom_foods: CustomFoodWriter
 
 
 def sql_repositories(sessions: async_sessionmaker[AsyncSession] | None = None) -> Repositories:
@@ -80,4 +83,5 @@ def sql_repositories(sessions: async_sessionmaker[AsyncSession] | None = None) -
         library=SqlLibraryRepository(sessions),
         nutrition_logs=SqlNutritionLogUnitOfWork(sessions),
         custom_exercises=SqlCustomExerciseRepository(sessions),
+        custom_foods=SqlCustomFoodRepository(sessions),
     )

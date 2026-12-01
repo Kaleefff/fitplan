@@ -74,7 +74,7 @@ UPDATABLE = frozenset(
 
 class FoodWriteError(StrEnum):
     # no active own food of this owner: missing, another user's, a database food or
-    # an inactive own food (TODO(questions.md [DB-18] inactive-own-food))
+    # an inactive own food (api-rules.md "Own foods": 404, the name is free again)
     NOT_FOUND = "not_found"
     # the owner has an active own food of that name after lower() (D29)
     DUPLICATE_NAME = "duplicate_name"

@@ -457,6 +457,8 @@ paths:
       description: |
         Duplicate ids are dropped. An unknown or inactive id is 422 with
         `details[].code` `not_found`, and nothing changes (api-rules.md Profile).
+        Database foods only: an own food id (FR-P13) answers like an unknown one,
+        because excluded foods only filter the generator (api-rules.md "Own foods").
       requestBody:
         required: true
         content:
@@ -668,7 +670,14 @@ paths:
       tags: [library]
       operationId: listFoods
       summary: Food database with nutrition per 100 g (FR-P8)
+      description: |
+        Database foods and the user's own active foods (FR-P13, D29), mixed in one
+        order; another user's own food is never listed. Inactive foods are hidden.
       parameters:
+        - name: custom_only
+          in: query
+          description: Only the user's own foods ("My foods")
+          schema: { type: boolean, default: false }
         - name: q
           in: query
           schema: { type: string, maxLength: 150 }
@@ -685,6 +694,33 @@ paths:
               schema: { $ref: "#/components/schemas/FoodPage" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "422": { $ref: "#/components/responses/ValidationError" }
+    post:
+      tags: [library]
+      operationId: createCustomFood
+      summary: Add an own food (FR-P13)
+      description: |
+        Values per 100 g; the app converts per-serving values (algorithms.md 13.4).
+        Stored with `diet_role` other, every meal type, `default_portion_g` = `serving_g`
+        (else 100), portions 1-2000 g in steps of 1, no category. Visible only to its
+        author (api-rules.md "Own foods"). 409 `conflict` with detail `duplicate` on
+        `body.name` when one of the user's active own foods has the name (any case), or
+        detail `limit_reached` above 500 active own foods. 422 `vegan_not_vegetarian`
+        (vegan without vegetarian), `macros_over_100` (protein + fat + carbs above 100 g
+        per 100 g) and `not_found` on `body.allergen_ids` for an unknown allergen.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CustomFoodInput" }
+      responses:
+        "201":
+          description: The new food
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FoodItem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
 
   /foods/{food_id}:
     parameters:
@@ -693,13 +729,54 @@ paths:
       tags: [library]
       operationId: getFood
       summary: Food detail
-      description: An inactive food is 404, as an unknown one (api-rules.md Conventions).
+      description: |
+        An inactive food and another user's own food are 404, as an unknown one
+        (api-rules.md Conventions, "Own foods").
       responses:
         "200":
           description: The food
           content:
             application/json:
               schema: { $ref: "#/components/schemas/FoodItem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    patch:
+      tags: [library]
+      operationId: updateCustomFood
+      summary: Edit an own food (FR-P13)
+      description: |
+        At least one field; a field that is sent may not be null, except `serving_g`
+        (null: a 100 g portion). `allergen_ids` replaces the whole set. Stored log totals
+        and meal planned values keep their values (algorithms.md 13.4). 404 for a
+        database food, another user's food and a deactivated own food; 409 for a taken
+        name; 422 as for create, checked on the food after the change.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CustomFoodPatch" }
+      responses:
+        "200":
+          description: The changed food
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FoodItem" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      tags: [library]
+      operationId: deleteCustomFood
+      summary: Delete an own food (FR-P13)
+      description: |
+        204 either way (D29): a food that a log (deleted ones included) or a plan meal
+        uses is deactivated and keeps its name in them; an unused one is deleted. After
+        either, the food is 404 for its owner too and its name is free. 404 for a
+        database food, another user's food and a deactivated own food.
+      responses:
+        "204": { description: Deleted or deactivated }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/ValidationError" }
@@ -1553,7 +1630,13 @@ paths:
     post:
       tags: [nutrition]
       operationId: createNutritionLog
-      summary: Log a meal manually, with hunger levels (FR-A3)
+      summary: Log a meal manually, with hunger levels (FR-A3, FR-P14)
+      description: |
+        Food items and one-off items (`custom_items`, algorithms.md 13.5), at least one in
+        total, else 422 `empty_log` on `body.items`. Totals are the rounded food items plus
+        the one-off items; a total above 9999.99 is 422 `too_large`. A food of the
+        database or one of the user's own foods; another user's own food is 422
+        `not_found`, as an unknown one.
       requestBody:
         required: true
         content:
@@ -1576,7 +1659,11 @@ paths:
       tags: [nutrition]
       operationId: updateNutritionLog
       summary: Correct a nutrition log (FR-A3)
-      description: When `items` is sent it replaces all items and the totals are recomputed.
+      description: |
+        `items` and `custom_items` each replace all items of their kind when sent; the
+        kind not sent keeps its stored values (food items are not repriced, algorithms.md
+        13.4) and the totals are recomputed. A log left without any item is 422
+        `empty_log`.
       requestBody:
         required: true
         content:
@@ -2390,7 +2477,8 @@ components:
       description: Nutrition per 100 g; portions in grams (algorithms.md 5.2). Only active foods are returned.
       required:
         [id, name, cals_per_100g, protein_per_100g, fat_per_100g, carbs_per_100g, diet_role, suitable_meal_types,
-         is_vegetarian, is_vegan, default_portion_g, min_portion_g, max_portion_g, portion_step_g, category_ids, allergen_ids]
+         is_vegetarian, is_vegan, default_portion_g, min_portion_g, max_portion_g, portion_step_g, category_ids, allergen_ids,
+         is_custom]
       properties:
         id: { type: integer }
         name: { type: string }
@@ -2416,6 +2504,50 @@ components:
           type: array
           description: Ascending; ids of `GET /allergens`
           items: { type: integer }
+        is_custom: { type: boolean, description: "The user's own food (FR-P13)" }
+    CustomFoodInput:
+      type: object
+      description: |
+        Values per 100 g (algorithms.md 0, 13.4); protein + fat + carbs at most 100
+        (422 `macros_over_100`); vegan needs vegetarian (422 `vegan_not_vegetarian`).
+      required: [name, cals_per_100g, protein_per_100g, fat_per_100g, carbs_per_100g]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 150, description: Trimmed }
+        cals_per_100g: { type: number, minimum: 0, maximum: 900 }
+        protein_per_100g: { type: number, minimum: 0, maximum: 100 }
+        fat_per_100g: { type: number, minimum: 0, maximum: 100 }
+        carbs_per_100g: { type: number, minimum: 0, maximum: 100 }
+        serving_g:
+          type: [number, "null"]
+          minimum: 1
+          maximum: 2000
+          description: The default portion; null or absent is 100 g
+        is_vegetarian: { type: boolean, default: false }
+        is_vegan: { type: boolean, default: false }
+        allergen_ids:
+          type: array
+          uniqueItems: true
+          default: []
+          description: Ids of `GET /allergens`
+          items: { type: integer, minimum: 1 }
+    CustomFoodPatch:
+      type: object
+      minProperties: 1
+      description: The fields of CustomFoodInput, all optional; the checks apply to the food after the change.
+      properties:
+        name: { type: string, minLength: 1, maxLength: 150 }
+        cals_per_100g: { type: number, minimum: 0, maximum: 900 }
+        protein_per_100g: { type: number, minimum: 0, maximum: 100 }
+        fat_per_100g: { type: number, minimum: 0, maximum: 100 }
+        carbs_per_100g: { type: number, minimum: 0, maximum: 100 }
+        serving_g: { type: [number, "null"], minimum: 1, maximum: 2000 }
+        is_vegetarian: { type: boolean }
+        is_vegan: { type: boolean }
+        allergen_ids:
+          type: array
+          uniqueItems: true
+          description: Replaces the whole set
+          items: { type: integer, minimum: 1 }
     FoodPage:
       allOf:
         - $ref: "#/components/schemas/PageMeta"
@@ -2996,9 +3128,33 @@ components:
       properties:
         food_item_id: { type: integer, minimum: 1 }
         grams: { type: number, exclusiveMinimum: 0, maximum: 99999.9 }
+    NutritionLogCustomItemInput:
+      type: object
+      description: A one-off product, not saved as a food (FR-P14, algorithms.md 13.5); the values of the eaten amount
+      required: [name, kcal, protein, fat, carbs]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 150, description: Trimmed }
+        grams: { type: [number, "null"], minimum: 0.1, maximum: 5000 }
+        kcal: { type: number, minimum: 0, maximum: 5000 }
+        protein: { type: number, minimum: 0, maximum: 500 }
+        fat: { type: number, minimum: 0, maximum: 500 }
+        carbs: { type: number, minimum: 0, maximum: 500 }
+    NutritionLogCustomItem:
+      type: object
+      description: Stored as entered, values to 2 places and grams to 0.1
+      required: [id, name, grams, kcal, protein, fat, carbs]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        grams: { type: [number, "null"] }
+        kcal: { type: number }
+        protein: { type: number }
+        fat: { type: number }
+        carbs: { type: number }
     NutritionLogInput:
       type: object
-      required: [log_date, meal_type, items]
+      description: At least one item in total, food or one-off (422 `empty_log`)
+      required: [log_date, meal_type]
       properties:
         client_uuid:
           type: [string, "null"]
@@ -3011,8 +3167,13 @@ components:
         hunger_level_after: { type: [integer, "null"], minimum: 1, maximum: 10 }
         items:
           type: array
-          minItems: 1
+          description: Food items; absent means none
           items: { $ref: "#/components/schemas/NutritionLogItemInput" }
+        custom_items:
+          type: array
+          maxItems: 20
+          description: One-off items (FR-P14); absent means none
+          items: { $ref: "#/components/schemas/NutritionLogCustomItemInput" }
     NutritionLogPatch:
       type: object
       minProperties: 1
@@ -3024,12 +3185,16 @@ components:
         hunger_level_after: { type: [integer, "null"], minimum: 1, maximum: 10 }
         items:
           type: array
-          minItems: 1
-          description: Replaces all items
+          description: Replaces all food items
           items: { $ref: "#/components/schemas/NutritionLogItemInput" }
+        custom_items:
+          type: array
+          maxItems: 20
+          description: Replaces all one-off items
+          items: { $ref: "#/components/schemas/NutritionLogCustomItemInput" }
     NutritionLog:
       type: object
-      required: [id, client_uuid, log_date, meal_type, planned_meal_id, actual_cals, actual_protein, actual_fat, actual_carbs, logged_at, items]
+      required: [id, client_uuid, log_date, meal_type, planned_meal_id, actual_cals, actual_protein, actual_fat, actual_carbs, logged_at, items, custom_items]
       properties:
         id: { type: integer }
         client_uuid: { type: string, format: uuid }
@@ -3049,6 +3214,10 @@ components:
         items:
           type: array
           items: { $ref: "#/components/schemas/MealFoodItem" }
+        custom_items:
+          type: array
+          description: One-off items, by id (FR-P14)
+          items: { $ref: "#/components/schemas/NutritionLogCustomItem" }
     NutritionLogPage:
       allOf:
         - $ref: "#/components/schemas/PageMeta"

@@ -154,8 +154,7 @@ async def _update(logs, user_id: int, log_id: int, items=None, custom=None) -> N
 
 
 async def test_the_13_5_vector(logs):
-    """100 g of chicken + a one-off chocolate bar: 409 kcal, P 35.3, F 15.6, C 30.5,
-    stored to 2 places (TODO(questions.md [DB-18] vector-precision))."""
+    """100 g of chicken + a one-off chocolate bar: 409 kcal, P 35.30, F 15.57, C 30.50."""
     owner = _user()
 
     log = await _create(logs, owner, _log([ItemIn(_food(), D(100))], [BAR]))

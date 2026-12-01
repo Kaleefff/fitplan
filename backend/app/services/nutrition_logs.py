@@ -14,14 +14,17 @@ from zoneinfo import ZoneInfo
 from app.core.errors import AppError, ErrorCode
 from app.db.repositories.nutrition_logs import (
     ClientUuidDeletedError,
+    CustomItemError,
     CustomItemIn,
     DailySummaryView,
     DuplicateFoodError,
+    EmptyLogError,
     ItemError,
     ItemIn,
     LogTooLargeError,
     NutritionLogIn,
     NutritionLogView,
+    TooManyCustomItemsError,
     UnknownFoodError,
     UnknownPlannedMealError,
     ZeroGramsError,
@@ -69,11 +72,26 @@ def _not_found() -> AppError:
     return AppError(404, ErrorCode.NOT_FOUND, "Not found")
 
 
-StoreError = (ItemError, LogTooLargeError, UnknownPlannedMealError, ClientUuidDeletedError)
+StoreError = (
+    ItemError,
+    CustomItemError,
+    EmptyLogError,
+    TooManyCustomItemsError,
+    LogTooLargeError,
+    UnknownPlannedMealError,
+    ClientUuidDeletedError,
+)
 
 
 def _store_error(error: Exception) -> AppError:
-    """DB-09's errors as the contract's error body (create and update)."""
+    """DB-09's and DB-18's errors as the contract's error body (create and update)."""
+    if isinstance(error, CustomItemError):  # grams that round to 0.0 (13.5)
+        at = f"body.custom_items.{error.index}.grams"
+        return _invalid(at, "invalid_value", "Grams round to 0.0")
+    if isinstance(error, TooManyCustomItemsError):  # the body model checks it first
+        return _invalid("body.custom_items", "too_long", "At most 20 one-off items")
+    if isinstance(error, EmptyLogError):
+        return _invalid("body.items", "empty_log", "A log needs at least one item")
     at = f"body.items.{getattr(error, 'index', 0)}"
     if isinstance(error, DuplicateFoodError):
         return _invalid(f"{at}.food_item_id", "duplicate", "The food is already in the log")
@@ -132,11 +150,13 @@ class NutritionLogService:
         items: Sequence[ItemIn] | None,
         timezone: str,
         now: datetime,
+        custom_items: Sequence[CustomItemIn] | None = None,
     ) -> NutritionLogView:
+        """`items` and `custom_items` each replace their kind when given (13.5)."""
         _check_date(changes.get("log_date"), timezone, now)
         try:
             async with self._unit_of_work() as store:
-                updated = await store.update(user_id, log_id, changes, items)
+                updated = await store.update(user_id, log_id, changes, items, custom_items)
         except StoreError as error:
             raise _store_error(error) from None
         if updated is None:

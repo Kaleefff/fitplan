@@ -103,6 +103,11 @@ COVERAGE: dict[str, list[str]] = {
         "db/test_own_plans.py::test_own_targets_without_meals_are_a_valid_plan_replacing_the_draft",
     ],
     "FR-P13": [
+        "db/test_own_food_api.py::test_create_returns_the_food_marked_custom_with_the_13_4_fields",
+        "db/test_own_food_api.py::test_the_13_4_vector_end_to_end",
+        "db/test_own_food_api.py::test_another_user_gets_404_on_every_read_and_write_and_cannot_log_it",
+        "db/test_own_food_api.py::test_deleting_a_logged_food_deactivates_it_and_frees_its_name",
+        "db/test_t05_object_access.py::test_bob_cannot_read_any_of_anns_rows",
         "db/test_custom_foods.py::test_create_stores_the_13_4_fields_and_returns_the_food_marked_custom",
         "db/test_custom_foods.py::test_the_13_4_vector_logged_75_g",
         "db/test_custom_foods.py::test_a_referenced_food_is_deactivated_and_keeps_its_history",
@@ -110,6 +115,8 @@ COVERAGE: dict[str, list[str]] = {
         "db/test_own_food_reads.py::test_the_generator_foods_eligible_foods_and_labels_never_hold_an_own_food",
     ],
     "FR-P14": [
+        "db/test_one_off_items_api.py::test_the_13_5_vector_end_to_end",
+        "db/test_one_off_items_api.py::test_a_log_of_one_off_items_only_counts_in_the_summary_and_the_analytics_calories",
         "db/test_one_off_items.py::test_the_13_5_vector",
         "db/test_one_off_items.py::test_patch_of_one_off_items_alone_keeps_the_stored_food_part_unpriced",
         "db/test_one_off_items.py::test_daily_summary_and_analytics_count_one_off_kcal",
@@ -155,6 +162,7 @@ COVERAGE: dict[str, list[str]] = {
     "FR-N3": [
         "db/test_recognition_api.py::test_upload_recognises_flags_the_allergen_and_stores_the_photo",
         "db/test_own_food_reads.py::test_the_generator_foods_eligible_foods_and_labels_never_hold_an_own_food",
+        "db/test_recognition_api.py::test_the_review_picks_the_users_own_food_but_never_another_users",
     ],
     "FR-N4": [
         "db/test_recognition_api.py::test_review_then_confirm_writes_the_log_and_deletes_the_document",
@@ -163,6 +171,7 @@ COVERAGE: dict[str, list[str]] = {
     "FR-N5": [
         "db/test_meal_suggestions.py::test_suggestions_fit_the_remaining_kcal_and_today_of_the_plan",
         "db/test_meal_suggestions.py::test_a_logged_planned_meal_and_allergens_are_not_suggested",
+        "db/test_own_food_api.py::test_an_own_plan_meal_with_an_own_food_is_suggested_until_its_allergen_is_added",
     ],
     "FR-R1": [
         "db/test_t02_scenarios.py::test_s3_progress_compliance_weight_tonnage_charts_prediction_and_report",
@@ -190,6 +199,7 @@ COVERAGE: dict[str, list[str]] = {
         "api/test_t05_security.py::test_forged_or_expired_tokens_are_401",
         "api/test_t05_security.py::test_the_proxy_listens_only_on_https_with_hsts",
         "db/test_t05_object_access.py::test_bob_cannot_read_any_of_anns_rows",
+        "db/test_own_food_api.py::test_another_user_gets_404_on_every_read_and_write_and_cannot_log_it",
         "db/test_t05_object_access.py::test_search_text_is_data_never_sql",
     ],
     "NFR-REL": [

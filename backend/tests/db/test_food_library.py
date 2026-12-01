@@ -83,6 +83,7 @@ def test_detail_has_values_per_100_g_portions_and_links(api):
         "portion_step_g": 10.0,
         "category_ids": [meat],
         "allergen_ids": [],
+        "is_custom": False,  # a database food (FR-P13, B-31)
     }
 
 

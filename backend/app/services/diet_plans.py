@@ -7,7 +7,7 @@ Every write takes the user's row lock first.
 """
 
 from collections import Counter
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta
@@ -139,6 +139,10 @@ class DietPlanStore(Protocol):
     async def profile(self, user_id: int) -> ProfileView | None: ...
 
     async def foods(self) -> list[FoodInfo]: ...
+
+    async def foods_by_id(self, user_id: int, food_ids: Collection[int]) -> list[FoodInfo]:
+        """The given foods the user may see (database and own), active or not."""
+        ...
 
     async def user_allergens(self, user_id: int) -> frozenset[int]: ...
 

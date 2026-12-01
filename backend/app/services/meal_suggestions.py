@@ -52,6 +52,17 @@ class MealSuggestionService:
             foods = await store.foods()
             allergens = await store.user_allergens(user_id)
             excluded = await store.excluded_foods(user_id)
+            custom_plan = plan.source == "custom"
+            today = plan_day(plan, day)
+            today_meals = [m for m in plan.meals if m.day_index == today]
+            # 10 step 1: the meals of an own plan may hold own foods (13.2, D29)
+            planned_foods = (
+                await store.foods_by_id(
+                    user_id, {item.food_item_id for m in today_meals for item in m.items}
+                )
+                if custom_plan
+                else []
+            )
         async with self._nutrition_logs() as logs:
             summary = await logs.daily_summary(user_id, day)
 
@@ -62,11 +73,10 @@ class MealSuggestionService:
             float(plan.fat_goal - totals.fat),
             float(plan.carbs_goal - totals.carbs),
         )
-        today = plan_day(plan, day)
         return suggest_meals(
             remaining=remaining,
             daily_kcal=float(plan.daily_cal_goal),
-            planned_meals=[_planned(m) for m in plan.meals if m.day_index == today],
+            planned_meals=[_planned(m) for m in today_meals],
             logged_meal_ids=frozenset(
                 log.planned_meal_id for log in summary.logs if log.planned_meal_id is not None
             ),
@@ -75,4 +85,6 @@ class MealSuggestionService:
             diet_type=DietType(plan.diet_type),
             allergen_ids=allergens,
             excluded_food_ids=excluded,
+            custom_plan=custom_plan,
+            planned_foods=planned_foods,
         )

@@ -1,4 +1,8 @@
-"""Nutrition logs and the daily summary (B-21; FR-A3, FR-R2; api-rules.md "Logs")."""
+"""Nutrition logs and the daily summary (B-21, B-31; FR-A3, FR-P14, FR-R2; api-rules.md
+"Logs", "Own foods").
+
+A log holds food items and one-off items (`custom_items`, algorithms.md 13.5), at least
+one in total; the totals are the rounded food items plus the one-off items."""
 
 import uuid
 from datetime import UTC, date, datetime
@@ -6,7 +10,7 @@ from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Query, Response
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from app.api.deps import (
     CurrentUser,
@@ -17,8 +21,22 @@ from app.api.deps import (
 )
 from app.api.v1.diet_plans import MealFoodItemOut
 from app.core.errors import VALIDATION_ERROR_RESPONSE, AppError, Error, ErrorCode
-from app.db.repositories.nutrition_logs import ItemIn, Macros, NutritionLogIn, NutritionLogView
-from app.domain.constants import MealType
+from app.db.repositories.nutrition_logs import (
+    CustomItemIn,
+    ItemIn,
+    Macros,
+    NutritionLogIn,
+    NutritionLogView,
+)
+from app.domain.constants import (
+    ONE_OFF_GRAMS_MAX,
+    ONE_OFF_GRAMS_MIN,
+    ONE_OFF_ITEMS_MAX,
+    ONE_OFF_KCAL_MAX,
+    ONE_OFF_MACRO_G_MAX,
+    OWN_FOOD_NAME_MAX,
+    MealType,
+)
 from app.domain.rounding import round_half_up
 from app.domain.suggestions import Suggestion, SuggestionKind, SuggestionStatus
 from app.services.auth import UserRepository
@@ -52,6 +70,39 @@ class ItemBody(BaseModel):
         return ItemIn(self.food_item_id, Decimal(str(self.grams)))
 
 
+OneOffName = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=OWN_FOOD_NAME_MAX)
+]
+OneOffMacro = Annotated[float, Field(ge=0, le=float(ONE_OFF_MACRO_G_MAX))]
+
+
+class CustomItemBody(BaseModel):
+    """A one-off product: the values of the eaten amount (FR-P14, algorithms.md 13.5)."""
+
+    name: OneOffName
+    grams: Annotated[
+        float | None, Field(ge=float(ONE_OFF_GRAMS_MIN), le=float(ONE_OFF_GRAMS_MAX))
+    ] = None
+    kcal: Annotated[float, Field(ge=0, le=float(ONE_OFF_KCAL_MAX))]
+    protein: OneOffMacro
+    fat: OneOffMacro
+    carbs: OneOffMacro
+
+    def to_input(self) -> CustomItemIn:
+        """Rounded by the store, as stored (values to 2 places, grams to 0.1)."""
+        return CustomItemIn(
+            self.name,
+            None if self.grams is None else Decimal(str(self.grams)),
+            Decimal(str(self.kcal)),
+            Decimal(str(self.protein)),
+            Decimal(str(self.fat)),
+            Decimal(str(self.carbs)),
+        )
+
+
+CustomItems = Annotated[list[CustomItemBody], Field(max_length=ONE_OFF_ITEMS_MAX)]
+
+
 class NutritionLogBody(BaseModel):
     client_uuid: uuid.UUID | None = None
     log_date: date
@@ -59,7 +110,10 @@ class NutritionLogBody(BaseModel):
     planned_meal_id: Id | None = None
     hunger_level_before: Hunger | None = None
     hunger_level_after: Hunger | None = None
-    items: Annotated[list[ItemBody], Field(min_length=1)]
+    items: list[ItemBody] = Field(default_factory=list, description="Absent means none")
+    custom_items: CustomItems = Field(
+        default_factory=list, description="One-off items (FR-P14); absent means none"
+    )
 
     def to_input(self) -> NutritionLogIn:
         return NutritionLogIn(
@@ -70,27 +124,40 @@ class NutritionLogBody(BaseModel):
             hunger_level_before=self.hunger_level_before,
             hunger_level_after=self.hunger_level_after,
             items=tuple(i.to_input() for i in self.items),
+            custom_items=tuple(i.to_input() for i in self.custom_items),
         )
 
 
 class NutritionLogPatchBody(BaseModel):
-    """At least one field. `log_date`, `meal_type` and `items` may not be null; the
-    planned meal and hunger levels may be cleared with null."""
+    """At least one field. `log_date`, `meal_type`, `items` and `custom_items` may not
+    be null; the planned meal and hunger levels may be cleared with null. Each item list
+    replaces its kind when sent; the log must keep at least one item."""
 
     log_date: date = Field(default=None)
     meal_type: MealType = Field(default=None)
     planned_meal_id: Id | None = None
     hunger_level_before: Hunger | None = None
     hunger_level_after: Hunger | None = None
-    items: Annotated[list[ItemBody], Field(min_length=1)] = Field(
-        default=None, description="Replaces all items"
-    )
+    items: list[ItemBody] = Field(default=None, description="Replaces all food items")
+    custom_items: CustomItems = Field(default=None, description="Replaces all one-off items")
 
     @model_validator(mode="after")
     def _some_field(self) -> "NutritionLogPatchBody":
         if not self.model_fields_set:
             raise ValueError("At least one field is required")
         return self
+
+
+class CustomItemOut(BaseModel):
+    """Stored as entered, values to 2 places and grams to 0.1 (13.5)."""
+
+    id: int
+    name: str
+    grams: float | None
+    kcal: float
+    protein: float
+    fat: float
+    carbs: float
 
 
 class NutritionLogOut(BaseModel):
@@ -110,6 +177,7 @@ class NutritionLogOut(BaseModel):
     hunger_level_after: int | None
     logged_at: datetime
     items: list[MealFoodItemOut]
+    custom_items: list[CustomItemOut] = Field(description="One-off items, by id (FR-P14)")
 
     @classmethod
     def of(cls, log: NutritionLogView) -> "NutritionLogOut":
@@ -132,6 +200,18 @@ class NutritionLogOut(BaseModel):
             items=[
                 MealFoodItemOut(food_item_id=i.food_item_id, name=i.name, grams=float(i.grams))
                 for i in log.items
+            ],
+            custom_items=[
+                CustomItemOut(
+                    id=c.id,
+                    name=c.name,
+                    grams=None if c.grams is None else float(c.grams),
+                    kcal=float(c.kcal),
+                    protein=float(c.protein),
+                    fat=float(c.fat),
+                    carbs=float(c.carbs),
+                )
+                for c in log.custom_items
             ],
         )
 
@@ -223,17 +303,19 @@ async def create_nutrition_log(
 @router.patch(
     "/nutrition-logs/{nutrition_log_id}",
     operation_id="updateNutritionLog",
-    summary="Correct a nutrition log (FR-A3)",
+    summary="Correct a nutrition log (FR-A3, FR-P14)",
     responses={**VALIDATION_ERROR_RESPONSE, 401: UNAUTHORIZED, 404: NOT_FOUND},
 )
 async def update_nutrition_log(
     nutrition_log_id: LogId, body: NutritionLogPatchBody, user: User, service: Service, users: Users
 ) -> NutritionLogOut:
     timezone = await _timezone(users, user)
-    changes = {f: getattr(body, f) for f in body.model_fields_set if f != "items"}
+    lists = {"items", "custom_items"}
+    changes = {f: getattr(body, f) for f in body.model_fields_set - lists}
     items = None if body.items is None else [i.to_input() for i in body.items]
+    custom = None if body.custom_items is None else [i.to_input() for i in body.custom_items]
     log = await service.update(
-        user.id, nutrition_log_id, changes, items, timezone, datetime.now(UTC)
+        user.id, nutrition_log_id, changes, items, timezone, datetime.now(UTC), custom
     )
     return NutritionLogOut.of(log)
 

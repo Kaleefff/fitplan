@@ -59,6 +59,7 @@ const food = (id: number, extra: Partial<FoodItem> = {}): FoodItem => ({
   portion_step_g: 10,
   category_ids: [2],
   allergen_ids: [],
+  is_custom: false,
   ...extra,
 });
 

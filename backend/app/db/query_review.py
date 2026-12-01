@@ -224,6 +224,14 @@ async def _unchanged_day(s: Stores, c: Context) -> None:
         raise RuntimeError(f"the unchanged merge was rejected: {rejected}")
 
 
+async def _plan_foods(s: Stores, c: Context) -> object:
+    """B-31, 10 step 1: the foods of the active diet plan's meals, as the meal
+    suggestions of an own plan read them (the plan itself is read before)."""
+    plan = await s.diet_plans.get_active(c.user_id)
+    food_ids = {item.food_item_id for meal in plan.meals for item in meal.items}
+    return await s.diet_plans.foods_by_id(c.user_id, food_ids)
+
+
 REVIEWS: tuple[Review, ...] = (
     # analytics (DB-10, DB-11)
     Review("analytics.record_days", lambda s, c: s.analytics.record_days(c.user_id)),
@@ -292,6 +300,7 @@ REVIEWS: tuple[Review, ...] = (
     Review("diet_plans.user_allergens", lambda s, c: s.diet_plans.user_allergens(c.user_id)),
     Review("diet_plans.excluded_foods", lambda s, c: s.diet_plans.excluded_foods(c.user_id)),
     Review("diet_plans.get_active", lambda s, c: s.diet_plans.get_active(c.user_id)),
+    Review("diet_plans.foods_by_id(plan)", _plan_foods, needs=("active_diet_plan_id",)),
     # own plans and structural edits (DB-17): the reads of the two merges by id
     Review(
         "training_plans.replace_session_exercises(unchanged)",
