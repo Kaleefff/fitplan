@@ -42,6 +42,7 @@ from app.db.models import (
     ExerciseMuscleGroup,
     FoodCategory,
     FoodItem,
+    FoodItemAllergen,
     Injury,
     InjuryType,
     Meal,
@@ -49,6 +50,7 @@ from app.db.models import (
     MuscleGroup,
     Notification,
     NutritionLog,
+    NutritionLogCustomItem,
     NutritionLogFoodItem,
     OauthIdentity,
     PasswordResetToken,
@@ -75,7 +77,8 @@ ENUM_COUNT = 14
 TABLES_WITH_UPDATED_AT = ("workout_log", "nutrition_log", "body_metrics")
 
 # Shared library data: not owned by a user, must survive a user's deletion. exercise also
-# holds custom exercises (D26); test_deleting_a_user_leaves_no_owned_row checks those.
+# holds custom exercises (D26) and food_item own foods with their category and allergen
+# links (D29); test_deleting_a_user_leaves_no_owned_row checks those.
 REFERENCE_TABLES = frozenset(
     {
         "allergen",
@@ -627,6 +630,199 @@ def test_0008_stores_a_custom_plan_and_rejects_another_source(migrated_db: Engin
         connection.execute(text("UPDATE diet_plan SET source = 'imported'"))
 
 
+FOOD_REFERENCES = {
+    "meal_food_item_food_item_id_fkey",
+    "nutrition_log_food_item_food_item_id_fkey",
+}
+FOOD_INDEXES = {"ux_food_item_library_name", "ux_food_item_custom_name", "ix_food_item_user_id"}
+
+
+def food_schema(engine: Engine) -> dict:
+    with engine.connect() as connection:
+        inspector = inspect(connection)
+        deferred = connection.execute(
+            text(
+                "SELECT conname FROM pg_constraint WHERE confrelid = 'food_item'::regclass"
+                " AND condeferrable AND condeferred"
+            )
+        ).scalars()
+        return {
+            "columns": {c["name"]: c["nullable"] for c in inspector.get_columns("food_item")},
+            "uniques": {u["name"] for u in inspector.get_unique_constraints("food_item")},
+            "indexes": {i["name"] for i in inspector.get_indexes("food_item")},
+            "checks": {c["name"] for c in inspector.get_check_constraints("food_item")},
+            "foreign_keys": {
+                fk["name"]: fk["options"].get("ondelete")
+                for fk in inspector.get_foreign_keys("food_item")
+            },
+            "deferred": set(deferred),
+            "tables": set(inspector.get_table_names()),
+        }
+
+
+def add_owner(connection, email: str = "owner@example.com") -> int:
+    return connection.execute(
+        text(
+            "INSERT INTO app_user (email, password_hash, name, surname)"
+            " VALUES (:e, 'x', 'A', 'B') RETURNING id"
+        ),
+        {"e": email},
+    ).scalar_one()
+
+
+def insert_food(connection, name: str, user_id: int | None = None, label: str | None = None) -> int:
+    return connection.execute(
+        text(
+            "INSERT INTO food_item (user_id, name, cals_per_100g, protein_per_100g,"
+            " fat_per_100g, carbs_per_100g, diet_role, suitable_meal_types,"
+            " default_portion_g, min_portion_g, max_portion_g, portion_step_g,"
+            " recognition_label)"
+            " VALUES (:user_id, :name, 100, 10, 5, 10, 'other', '{snack}', 100, 1, 2000, 1,"
+            " :label) RETURNING id"
+        ),
+        {"name": name, "user_id": user_id, "label": label},
+    ).scalar_one()
+
+
+def add_one_off_item(connection, user_id: int) -> int:
+    log_id = connection.execute(
+        text(
+            "INSERT INTO nutrition_log (user_id, log_date, meal_type, actual_cals,"
+            " actual_protein, actual_fat, actual_carbs)"
+            " VALUES (:u, current_date, 'snack', 244, 4.3, 12, 30.5) RETURNING id"
+        ),
+        {"u": user_id},
+    ).scalar_one()
+    connection.execute(
+        text(
+            "INSERT INTO nutrition_log_custom_item (nutrition_log_id, name, kcal, protein,"
+            " fat, carbs) VALUES (:l, 'Chocolate bar', 244, 4.3, 12, 30.5)"
+        ),
+        {"l": log_id},
+    )
+    return log_id
+
+
+def test_0009_adds_the_food_owner_and_one_off_items_and_its_downgrade_refuses_own_data(
+    empty_db: Engine,
+) -> None:
+    run_alembic(empty_db, "upgrade", "head")
+    schema = food_schema(empty_db)
+    assert schema["columns"]["user_id"] is True  # nullable: NULL is a database food (D29)
+    assert schema["foreign_keys"] == {"food_item_user_id_fkey": "CASCADE"}
+    assert schema["uniques"] == {"food_item_recognition_label_key"}
+    assert schema["indexes"] == FOOD_INDEXES | {"food_item_recognition_label_key"}
+    assert "food_item_custom_no_label_check" in schema["checks"]
+    assert schema["deferred"] == FOOD_REFERENCES
+    assert "nutrition_log_custom_item" in schema["tables"]
+
+    with empty_db.begin() as connection:
+        owner = add_owner(connection)
+        insert_food(connection, "Mine", owner)
+    with pytest.raises(DBAPIError, match="own foods exist"):
+        run_alembic(empty_db, "downgrade", "0008")
+    assert "user_id" in food_schema(empty_db)["columns"]  # nothing changed
+
+    with empty_db.begin() as connection:
+        connection.execute(text("DELETE FROM food_item WHERE user_id IS NOT NULL"))
+        add_one_off_item(connection, owner)
+    with pytest.raises(DBAPIError, match="one-off items exist"):
+        run_alembic(empty_db, "downgrade", "0008")
+    assert "nutrition_log_custom_item" in food_schema(empty_db)["tables"]
+
+    with empty_db.begin() as connection:
+        connection.execute(text("DELETE FROM nutrition_log_custom_item"))
+    run_alembic(empty_db, "downgrade", "0008")
+    schema = food_schema(empty_db)
+    assert "user_id" not in schema["columns"]
+    assert schema["uniques"] == {"food_item_name_key", "food_item_recognition_label_key"}
+    assert schema["indexes"] == {"food_item_name_key", "food_item_recognition_label_key"}
+    assert "food_item_custom_no_label_check" not in schema["checks"]
+    assert schema["deferred"] == set()
+    assert "nutrition_log_custom_item" not in schema["tables"]
+
+    run_alembic(empty_db, "upgrade", "head")
+    assert food_schema(empty_db)["deferred"] == FOOD_REFERENCES
+
+
+def test_0009_own_names_are_unique_per_user_among_active_foods(migrated_db: Engine) -> None:
+    """D29: a database name, another user's name and a deactivated food's name are free."""
+    with migrated_db.begin() as connection:
+        ann = add_owner(connection, "ann@example.com")
+        bob = add_owner(connection, "bob@example.com")
+        insert_food(connection, "Oats")
+        insert_food(connection, "oats", ann)  # equal to a database name
+        insert_food(connection, "OATS", bob)  # equal to another user's name
+        connection.execute(
+            text("UPDATE food_item SET is_active = false WHERE user_id = :u"), {"u": ann}
+        )
+        insert_food(connection, "Oats", ann)  # the deactivated one frees its name
+
+    with (
+        pytest.raises(IntegrityError, match="ux_food_item_custom_name"),
+        migrated_db.begin() as connection,
+    ):
+        insert_food(connection, "oATs", ann)
+    with (
+        pytest.raises(IntegrityError, match="ux_food_item_library_name"),
+        migrated_db.begin() as connection,
+    ):
+        insert_food(connection, "Oats")
+
+
+def test_0009_an_own_food_has_no_recognition_label(migrated_db: Engine) -> None:
+    with migrated_db.begin() as connection:
+        insert_food(connection, "Oats", label="oats")  # a database food may have one
+        owner = add_owner(connection)
+    with (
+        pytest.raises(IntegrityError, match="food_item_custom_no_label_check"),
+        migrated_db.begin() as connection,
+    ):
+        insert_food(connection, "Mine", owner, label="mine")
+
+
+@pytest.mark.parametrize(
+    ("column", "value"),
+    [("grams", 0), ("kcal", -1), ("protein", -0.01), ("fat", -1), ("carbs", -1)],
+)
+def test_0009_one_off_item_values_are_checked(migrated_db: Engine, column, value) -> None:
+    with migrated_db.begin() as connection:
+        log_id = add_one_off_item(connection, add_owner(connection))
+    values = {"grams": 10, "kcal": 0, "protein": 0, "fat": 0, "carbs": 0} | {column: value}
+    with (
+        pytest.raises(IntegrityError, match=f"nutrition_log_custom_item_{column}_check"),
+        migrated_db.begin() as connection,
+    ):
+        connection.execute(
+            text(
+                "INSERT INTO nutrition_log_custom_item (nutrition_log_id, name, grams,"
+                " kcal, protein, fat, carbs)"
+                " VALUES (:l, 'x', :grams, :kcal, :protein, :fat, :carbs)"
+            ),
+            {"l": log_id} | values,
+        )
+
+
+def test_0009_one_off_items_go_with_their_log(migrated_db: Engine) -> None:
+    with migrated_db.begin() as connection:
+        log_id = add_one_off_item(connection, add_owner(connection))
+        connection.execute(text("DELETE FROM nutrition_log WHERE id = :l"), {"l": log_id})
+    assert row_counts(migrated_db, ["nutrition_log_custom_item"]) == {
+        "nutrition_log_custom_item": 0
+    }
+
+
+def test_user_id_index_serves_the_cascade_from_app_user_to_own_foods(
+    migrated_db: Engine,
+) -> None:
+    with migrated_db.begin() as connection:
+        connection.execute(text("SET LOCAL enable_seqscan = off"))
+        plan = "\n".join(
+            connection.execute(text("EXPLAIN DELETE FROM food_item WHERE user_id = 1")).scalars()
+        )
+    assert "ix_food_item_user_id" in plan
+
+
 def test_custom_name_index_serves_the_cascade_from_app_user(migrated_db: Engine) -> None:
     """No index on user_id alone: the partial custom-name index covers `user_id = ?`."""
     with migrated_db.begin() as connection:
@@ -684,7 +880,24 @@ def add_user_with_a_row_everywhere(s: Session) -> int:
         instruction="",
     )
     s.add(custom)
+    # the user's own food (D29) with an allergen, logged and planned below by the user
+    own_food = FoodItem(
+        user_id=user.id,
+        name="my oats",
+        cals_per_100g=Decimal("380"),
+        protein_per_100g=Decimal("13"),
+        fat_per_100g=Decimal("7"),
+        carbs_per_100g=Decimal("60"),
+        diet_role=DietRole.OTHER,
+        suitable_meal_types=list(MealType),
+        default_portion_g=Decimal("100"),
+        min_portion_g=Decimal("1"),
+        max_portion_g=Decimal("2000"),
+        portion_step_g=Decimal("1"),
+    )
+    s.add(own_food)
     s.flush()
+    s.add(FoodItemAllergen(food_item_id=own_food.id, allergen_id=allergen.id))
     s.add(ExerciseMuscleGroup(exercise_id=custom.id, muscle_group_id=group.id, is_primary=True))
 
     diet_plan = DietPlan(
@@ -831,8 +1044,21 @@ def add_user_with_a_row_everywhere(s: Session) -> int:
         [
             log_exercise,
             MealFoodItem(meal_id=meal.id, food_item_id=food.id, grams=Decimal("60")),
+            MealFoodItem(meal_id=meal.id, food_item_id=own_food.id, grams=Decimal("40")),
             NutritionLogFoodItem(
                 nutrition_log_id=nutrition_log.id, food_item_id=food.id, grams=Decimal("60")
+            ),
+            NutritionLogFoodItem(
+                nutrition_log_id=nutrition_log.id, food_item_id=own_food.id, grams=Decimal("40")
+            ),
+            NutritionLogCustomItem(
+                nutrition_log_id=nutrition_log.id,
+                name="Chocolate bar",
+                grams=Decimal("50"),
+                kcal=Decimal("244"),
+                protein=Decimal("4.3"),
+                fat=Decimal("12"),
+                carbs=Decimal("30.5"),
             ),
             PlanAdjustment(
                 session_exercise_id=session_exercise.id,
@@ -858,6 +1084,13 @@ def custom_exercises(engine: Engine) -> int:
         ).scalar_one()
 
 
+def own_foods(engine: Engine) -> int:
+    with engine.connect() as connection:
+        return connection.execute(
+            text("SELECT count(*) FROM food_item WHERE user_id IS NOT NULL")
+        ).scalar_one()
+
+
 def row_counts(engine: Engine, tables: list[str]) -> dict[str, int]:
     with engine.connect() as connection:
         return {
@@ -876,12 +1109,16 @@ def test_deleting_a_user_leaves_no_owned_row(migrated_db: Engine) -> None:
     assert empty == [], f"seed a row for these tables or mark them as reference: {empty}"
 
     assert custom_exercises(migrated_db) == 1
+    assert own_foods(migrated_db) == 1
     with migrated_db.begin() as connection:
         connection.execute(delete(AppUser).where(AppUser.id == user_id))
 
     assert row_counts(migrated_db, USER_OWNED_TABLES) == dict.fromkeys(USER_OWNED_TABLES, 0)
-    # exercise mixes library and custom rows (D26): the user's custom exercise is gone
+    # exercise and food_item mix shared and own rows (D26, D29): the user's are gone, and
+    # with the own food its allergen link
     assert custom_exercises(migrated_db) == 0
+    assert own_foods(migrated_db) == 0
+    assert row_counts(migrated_db, ["food_item_allergen"]) == {"food_item_allergen": 0}
     # The shared library is untouched.
     assert all(
         n > 0 for n in row_counts(migrated_db, ["allergen", "food_item", "exercise"]).values()

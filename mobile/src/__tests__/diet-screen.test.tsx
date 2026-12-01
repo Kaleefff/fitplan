@@ -41,7 +41,7 @@ function meal(day: number, order: number, extra: Partial<DietPlan['meals'][numbe
     planned_protein: 40.5,
     planned_fat: 30,
     planned_carbs: 120.25,
-    items: [{ food_item_id: day * 100 + order, name: `Food ${day}.${order}`, grams: 150 }],
+    items: [{ food_item_id: day * 100 + order, name: `Food ${day}.${order}`, grams: 150, allergy_warning: false }],
     ...extra,
   };
 }
@@ -50,6 +50,8 @@ function plan(status: DietPlan['status'], extra: Partial<DietPlan> = {}): DietPl
   return {
     id: status === 'draft' ? 2 : 1,
     name: 'Muscle gain diet, 3 meals',
+    source: 'generated',
+    warnings: [],
     goal: 'muscle_gain',
     diet_type: 'omnivore',
     meals_per_day: 3,

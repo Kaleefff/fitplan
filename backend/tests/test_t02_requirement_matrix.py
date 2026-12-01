@@ -92,6 +92,38 @@ COVERAGE: dict[str, list[str]] = {
         "db/test_custom_exercise_api.py::test_another_user_never_sees_or_changes_it",
         "db/test_t05_object_access.py::test_bob_cannot_read_any_of_anns_rows",
     ],
+    "FR-P11": [
+        "db/test_own_plans.py::test_an_own_plan_round_trips_with_a_library_and_an_own_exercise",
+        "db/test_own_training_plan_api.py::test_create_stores_a_custom_draft_with_the_13_1_defaults",
+        "db/test_own_training_plan_api.py::test_own_plan_with_an_own_exercise_is_accepted_scheduled_and_progressed",
+    ],
+    "FR-P12": [
+        "db/test_own_diet_plan_api.py::test_targets_only_plan_splits_the_kcal_as_13_2",
+        "db/test_own_diet_plan_api.py::test_a_targets_only_plan_drives_summary_suggestions_and_diet_compliance",
+        "db/test_own_plans.py::test_own_targets_without_meals_are_a_valid_plan_replacing_the_draft",
+    ],
+    "FR-P13": [
+        "db/test_custom_foods.py::test_create_stores_the_13_4_fields_and_returns_the_food_marked_custom",
+        "db/test_custom_foods.py::test_the_13_4_vector_logged_75_g",
+        "db/test_custom_foods.py::test_a_referenced_food_is_deactivated_and_keeps_its_history",
+        "db/test_own_food_reads.py::test_the_food_detail_of_another_users_food_is_404",
+        "db/test_own_food_reads.py::test_the_generator_foods_eligible_foods_and_labels_never_hold_an_own_food",
+    ],
+    "FR-P14": [
+        "db/test_one_off_items.py::test_the_13_5_vector",
+        "db/test_one_off_items.py::test_patch_of_one_off_items_alone_keeps_the_stored_food_part_unpriced",
+        "db/test_one_off_items.py::test_daily_summary_and_analytics_count_one_off_kcal",
+    ],
+    "FR-P15": [
+        "db/test_seed.py::test_fr_p15_sports_supplements_are_in_the_food_database",
+        "db/test_seed.py::test_food_source_may_list_three_or_more_branded_ids",
+    ],
+    "FR-P16": [
+        "db/test_own_training_plan_api.py::test_replace_exercises_merges_by_id_and_keeps_a_left_out_weight",
+        "db/test_own_diet_plan_api.py::test_replace_day_merges_meals_by_id",
+        "db/test_own_plans.py::test_a_merge_keeps_ids_adjustments_and_workout_links_of_the_rows_it_keeps",
+        "db/test_own_training_plan_api.py::test_delete_session_renumbers_and_the_last_one_is_409",
+    ],
     "FR-A1": [
         "db/test_plan_edits.py::test_a_swap_keeps_sets_reps_rest_and_weight_and_swapping_back_clears_the_original",
         "db/test_plan_edits.py::test_a_swap_rejects_with_the_rule_that_fails",
@@ -121,7 +153,8 @@ COVERAGE: dict[str, list[str]] = {
         "db/test_recognition_api.py::test_upload_recognises_flags_the_allergen_and_stores_the_photo"
     ],
     "FR-N3": [
-        "db/test_recognition_api.py::test_upload_recognises_flags_the_allergen_and_stores_the_photo"
+        "db/test_recognition_api.py::test_upload_recognises_flags_the_allergen_and_stores_the_photo",
+        "db/test_own_food_reads.py::test_the_generator_foods_eligible_foods_and_labels_never_hold_an_own_food",
     ],
     "FR-N4": [
         "db/test_recognition_api.py::test_review_then_confirm_writes_the_log_and_deletes_the_document",

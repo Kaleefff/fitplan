@@ -370,14 +370,14 @@ async def list_exercise_alternatives(
     responses={**VALIDATION_ERROR_RESPONSE, 401: UNAUTHORIZED},
 )
 async def list_foods(
-    _: User,
+    user: User,
     service: Service,
     q: Annotated[str | None, Query(max_length=150)] = None,
     category_id: Annotated[int | None, Query(ge=1, le=INT_MAX)] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0, le=INT_MAX)] = 0,
 ) -> FoodPage:
-    page = await service.foods(q=q, category_id=category_id, limit=limit, offset=offset)
+    page = await service.foods(user.id, q=q, category_id=category_id, limit=limit, offset=offset)
     return FoodPage(
         total=page.total,
         limit=page.limit,
@@ -392,8 +392,8 @@ async def list_foods(
     summary="Food detail",
     responses={**VALIDATION_ERROR_RESPONSE, 401: UNAUTHORIZED, 404: NOT_FOUND},
 )
-async def get_food(food_id: FoodId, _: User, service: Service) -> FoodItemOut:
-    return FoodItemOut.of(await service.food(food_id))
+async def get_food(food_id: FoodId, user: User, service: Service) -> FoodItemOut:
+    return FoodItemOut.of(await service.food(user.id, food_id))
 
 
 @router.get(

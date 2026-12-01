@@ -27,7 +27,9 @@ migration 0005 gave the foods that existed then; a label already set, by the mig
 an earlier load or by hand, is never changed. It is reported as its own result line
 (`food_item.recognition_label`: new labels as inserted, existing ones as unchanged), so a
 second load still changes nothing. A name longer than the label column (100 characters)
-is an error.
+is an error. As for exercises, the file holds database foods only (D29): `user_id` stays
+NULL, names are matched against database rows only (`ux_food_item_library_name`), and a
+user's own food is never read, labelled or changed, even when it has a database name.
 
 Run from backend/:  uv run python -m app.db.seed  [--dir PATH]
 """
@@ -95,7 +97,8 @@ FOOD: Table = FoodItem.__table__
 FOOD_CATEGORY: Table = FoodItemCategory.__table__
 FOOD_ALLERGEN: Table = FoodItemAllergen.__table__
 FOOD_EXTRA = ("categories", "allergens", "source")
-FOOD_NOT_IN_FILE = ("id", "is_active", "recognition_label")
+FOOD_NOT_IN_FILE = ("id", "user_id", "is_active", "recognition_label")
+DATABASE_FOOD = FOOD.c.user_id.is_(None)
 # one FDC or SLV entry, or the median of 3 or more FDC Branded Foods products (DB-19)
 FOOD_SOURCE = re.compile(r"(FDC|SLV):[1-9][0-9]*|FDC:[1-9][0-9]*(;[1-9][0-9]*){2,}")
 FOOD_LABEL = FOOD.c.recognition_label
@@ -433,9 +436,11 @@ def load_foods(conn: Connection, seed_dir: Path) -> list[TableResult]:
         categories[name] = link_ids(where, row.pop("categories"), category_ids, "categories", True)
         allergens[name] = link_ids(where, row.pop("allergens"), allergen_ids, "allergens", False)
 
-    foods = upsert(conn, FOOD, "name", rows)
+    foods = upsert(conn, FOOD, "name", rows, key_where=DATABASE_FOOD)
     labels = label_foods(conn)
-    food_ids = {n: i for n, i in name_ids(conn, FOOD.c.name).items() if n in categories}
+    food_ids = {
+        n: i for n, i in name_ids(conn, FOOD.c.name, DATABASE_FOOD).items() if n in categories
+    }
     seeded = ("food_item_id", set(food_ids.values()))
     return [
         foods,
@@ -458,20 +463,23 @@ def load_foods(conn: Connection, seed_dir: Path) -> list[TableResult]:
 
 
 def label_foods(conn: Connection) -> TableResult:
-    """recognition_label = lower(name) for every food without one (A-01, D25).
+    """recognition_label = lower(name) for every database food without one (A-01, D25).
 
-    Covers all foods, not only those in the file, like migration 0005. A label equal to
-    another food's existing label violates its UNIQUE constraint: a SeedError.
+    Covers all database foods, not only those in the file, like migration 0005; an own
+    food never has a label (D29). A label equal to another food's existing label
+    violates its UNIQUE constraint: a SeedError.
     """
     result = TableResult(FOOD_LABEL_RESULT)
     try:
         result.inserted = conn.execute(
-            update(FOOD).where(FOOD_LABEL.is_(None)).values({FOOD_LABEL: func.lower(FOOD.c.name)})
+            update(FOOD)
+            .where(DATABASE_FOOD, FOOD_LABEL.is_(None))
+            .values({FOOD_LABEL: func.lower(FOOD.c.name)})
         ).rowcount
     except DBAPIError as error:
         raise SeedError(f"{FOOD_LABEL_RESULT}: {error.orig}".strip()) from None
     labelled = conn.execute(
-        select(func.count()).select_from(FOOD).where(FOOD_LABEL.is_not(None))
+        select(func.count()).select_from(FOOD).where(DATABASE_FOOD, FOOD_LABEL.is_not(None))
     ).scalar_one()
     result.unchanged = labelled - result.inserted
     return result

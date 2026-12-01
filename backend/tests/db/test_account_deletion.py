@@ -28,10 +28,16 @@ from app.db.deletion_audit import REFERENCE_TABLES, Audit, audit_user, format_au
 from app.db.repositories.analytics import SqlAnalyticsUnitOfWork
 from app.db.repositories.body_metrics import SqlBodyMetricsUnitOfWork
 from app.db.repositories.custom_exercises import SqlCustomExerciseRepository
+from app.db.repositories.custom_foods import CustomFoodIn, SqlCustomFoodRepository
 from app.db.repositories.diet_plans import SqlDietPlanUnitOfWork
-from app.db.repositories.library import SqlLibraryRepository
+from app.db.repositories.library import FoodRow, SqlLibraryRepository
 from app.db.repositories.meal_recognitions import COLLECTION, MongoMealRecognitionRepository
-from app.db.repositories.nutrition_logs import SqlNutritionLogUnitOfWork
+from app.db.repositories.nutrition_logs import (
+    CustomItemIn,
+    ItemIn,
+    NutritionLogIn,
+    SqlNutritionLogUnitOfWork,
+)
 from app.db.repositories.password_resets import SqlPasswordResetRepository
 from app.db.repositories.profile_data import SqlProfileUnitOfWork
 from app.db.repositories.profiles import SqlProfileReader
@@ -233,6 +239,7 @@ NOT_WRITTEN_BY_THE_APP = {
     "oauth_identity": "social sign-in is a stretch (FR-U8)",
     "injury_type_excluded_exercise": "seeded for library exercises only "
     "(questions.md [B-29] custom-exercise-injuries)",
+    "food_item_category": "an own food has no category (algorithms.md 13.4)",
 }
 
 
@@ -435,7 +442,9 @@ def _fill_every_table(api, headers, today: date) -> int:
     return custom["id"]
 
 
-def _insert_rows_no_code_writes(user_id: int, email: str, exercise_id: int) -> None:
+def _insert_rows_no_code_writes(
+    user_id: int, email: str, exercise_id: int, own_food_id: int
+) -> None:
     """NOT_WRITTEN_BY_THE_APP: one row each, by SQL."""
     with _sync_engine().begin() as db:
         db.execute(
@@ -459,11 +468,67 @@ def _insert_rows_no_code_writes(user_id: int, email: str, exercise_id: int) -> N
             ),
             {"x": exercise_id},
         )
+        db.execute(
+            text(
+                "INSERT INTO food_item_category (food_item_id, food_category_id)"
+                " SELECT :f, min(id) FROM food_category"
+            ),
+            {"f": own_food_id},
+        )
 
 
-async def _own_plans(user_id: int, exercise_id: int) -> None:
+async def _own_food(user_id: int) -> int:
+    """DB-18: an own food with an allergen, logged with a one-off item through the
+    stores (their endpoints come with B-31); returns the food id."""
+    engine = create_async_engine(database_url().set(database=TEST_DB))
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    milk = _scalar("SELECT id FROM allergen WHERE name = 'Milk'")
+    try:
+        food = await SqlCustomFoodRepository(sessions).create(
+            user_id,
+            CustomFoodIn(
+                "Homemade protein bar",
+                Decimal(500),
+                Decimal(20),
+                Decimal(18),
+                Decimal(60),
+                is_vegetarian=True,
+                serving_g=Decimal(50),
+                allergen_ids=(milk,),
+            ),
+        )
+        assert isinstance(food, FoodRow), food
+        async with SqlNutritionLogUnitOfWork(sessions)() as store:
+            await store.create(
+                user_id,
+                NutritionLogIn(
+                    client_uuid=uuid.uuid4(),
+                    log_date=date.today(),
+                    meal_type=MealType.SNACK,
+                    planned_meal_id=None,
+                    hunger_level_before=None,
+                    hunger_level_after=None,
+                    items=(ItemIn(food.id, Decimal(75)),),
+                    custom_items=(
+                        CustomItemIn(
+                            "Chocolate bar",
+                            None,
+                            Decimal(244),
+                            Decimal("4.3"),
+                            Decimal(12),
+                            Decimal("30.5"),
+                        ),
+                    ),
+                ),
+            )
+        return food.id
+    finally:
+        await engine.dispose()
+
+
+async def _own_plans(user_id: int, exercise_id: int, own_food_id: int) -> None:
     """DB-17: an own training draft holding the user's custom exercise and an own diet
-    draft with one meal, through the stores (their endpoints come with B-30)."""
+    draft with one meal holding the user's own food (DB-18), through the stores."""
     engine = create_async_engine(database_url().set(database=TEST_DB))
     sessions = async_sessionmaker(engine, expire_on_commit=False)
     food = _scalar("SELECT id FROM food_item WHERE lower(name) = 'white rice, cooked'")
@@ -499,7 +564,13 @@ async def _own_plans(user_id: int, exercise_id: int) -> None:
                     Decimal(240),
                     (
                         PlannedMealIn(
-                            1, MealType.LUNCH, time(13), (MealItemIn(food, Decimal(200)),)
+                            1,
+                            MealType.LUNCH,
+                            time(13),
+                            (
+                                MealItemIn(food, Decimal(200)),
+                                MealItemIn(own_food_id, Decimal(50)),
+                            ),
                         ),
                     ),
                 ),
@@ -536,8 +607,9 @@ def test_deleting_a_user_with_rows_in_every_table_leaves_nothing(
     ann_headers = _demo_login(full_api, ann.email)
     custom = _fill_every_table(full_api, ann_headers, today)
     _ok(full_api.post("/api/v1/auth/password/forgot", json={"email": ann.email}), 202)
-    _insert_rows_no_code_writes(ann.user_id, ann.email, custom)
-    full_api.portal.call(_own_plans, ann.user_id, custom)
+    own_food = full_api.portal.call(_own_food, ann.user_id)
+    _insert_rows_no_code_writes(ann.user_id, ann.email, custom, own_food)
+    full_api.portal.call(_own_plans, ann.user_id, custom, own_food)
     for table in ("training_plan", "diet_plan"):
         own = f"SELECT count(*) FROM {table} WHERE user_id = :u AND source = 'custom'"
         assert _scalar(own, u=ann.user_id) == 1, table
@@ -577,8 +649,10 @@ def test_deleting_a_user_with_rows_in_every_table_leaves_nothing(
     assert _counts(_audit(bob.user_id, bob.email, tmp_path, buffer)) == bob_before
     assert bob_before["MongoDB: meal_recognitions"] == 1
     assert bob_before["photos: files"] == 2
-    # the library is untouched: only custom exercises go with the account
+    # the library is untouched: only custom exercises and own foods go with the account
     assert _scalar("SELECT count(*) FROM exercise WHERE user_id IS NULL") > 0
+    assert _scalar("SELECT count(*) FROM food_item WHERE user_id IS NULL") > 0
+    assert _scalar("SELECT count(*) FROM food_item WHERE id = :f", f=own_food) == 0
 
     leaks = [
         f"{r.name}: {r.getMessage()[:120]}"

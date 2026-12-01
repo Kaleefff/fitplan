@@ -4,7 +4,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Literal
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import and_, delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -21,7 +21,7 @@ from app.db.models import (
     UserExcludedFood,
     UserProfile,
 )
-from app.db.repositories.library import FoodRow, food_rows
+from app.db.repositories.library import FoodRow, database_food, food_rows, food_visible_to
 from app.domain.constants import DifficultyLevel, Equipment, Goal, InjurySeverity, Sex
 from app.services.profile import InjuryIn, InjuryView, NamedView, ProfileIn, ProfileView
 
@@ -29,7 +29,9 @@ _ID_COLUMNS = {
     "injury_type": (InjuryType.id, None),
     "muscle_group": (MuscleGroup.id, None),
     "allergen": (Allergen.id, None),
-    "active_food": (FoodItem.id, FoodItem.is_active),
+    # excluded foods only filter the generator, which reads database foods only (D29)
+    # TODO(questions.md [DB-18] exclude-own-food)
+    "active_food": (FoodItem.id, and_(FoodItem.is_active, database_food())),
 }
 
 
@@ -169,7 +171,7 @@ class SqlProfileStore:
             await self._session.scalars(
                 select(FoodItem)
                 .join(UserExcludedFood, UserExcludedFood.food_item_id == FoodItem.id)
-                .where(UserExcludedFood.user_id == user_id)
+                .where(UserExcludedFood.user_id == user_id, food_visible_to(user_id))
                 .order_by(FoodItem.name, FoodItem.id)
             )
         ).all()

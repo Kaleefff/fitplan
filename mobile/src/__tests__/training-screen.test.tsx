@@ -43,6 +43,7 @@ function plan(status: TrainingPlan['status'], extra: Partial<TrainingPlan> = {})
   return {
     id: status === 'draft' ? 2 : 1,
     plan_name: 'Muscle gain, 2 days per week',
+    source: 'generated',
     goal: 'muscle_gain',
     num_training_days: 2,
     experience_level: 'beginner',

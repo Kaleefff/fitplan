@@ -201,7 +201,7 @@ def test_email_search_covers_json_array_and_enum_columns_of_the_real_schema():
     assert any(p.startswith("training_plan (") and "skipped_muscle_group_ids" in p for p in places)
 
 
-def test_real_schema_reaches_the_child_tables_and_custom_exercises_only():
+def test_real_schema_reaches_the_child_tables_custom_exercises_and_own_foods_only():
     paths = user_paths(Base.metadata)
 
     for child in (
@@ -209,12 +209,16 @@ def test_real_schema_reaches_the_child_tables_and_custom_exercises_only():
         "workout_log_exercise",
         "workout_set",
         "nutrition_log_food_item",
+        "nutrition_log_custom_item",
         "meal_food_item",
         "plan_adjustment",
         "exercise_muscle_group",
+        "food_item_allergen",
+        "food_item_category",
     ):
         assert child in paths, child
     assert paths["exercise"] == (Edge("user_id", ROOT, "id"),)
+    assert paths["food_item"] == (Edge("user_id", ROOT, "id"),)  # own foods (D29)
     assert all(e.parent != "refresh_token" for e in paths["refresh_token"])
     assert not REFERENCE_TABLES & set(paths)
 

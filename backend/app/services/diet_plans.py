@@ -238,12 +238,10 @@ class DietPlanChanges:
 def default_times(meals_per_day: int, meal_types: Sequence[MealType]) -> list[time]:
     """13.2: the k-th meal of a type on a day gets that type's k-th 5.1 slot for
     `meals_per_day`. A type without a slot in that row takes the 5-meal row's slots, and a
-    type used more often than it has slots takes its last one (questions.md [B-30]
-    planned-time-default)."""
+    type used more often than it has slots takes its last one (algorithms.md 13.2)."""
     seen: Counter[MealType] = Counter()
     times = []
     for meal_type in meal_types:
-        # TODO(questions.md [B-30] planned-time-default): 13.2 requires a time here instead
         slots = _slots(meals_per_day, meal_type) or _slots(MEALS_PER_DAY_MAX, meal_type)
         times.append(slots[min(seen[meal_type], len(slots) - 1)])
         seen[meal_type] += 1

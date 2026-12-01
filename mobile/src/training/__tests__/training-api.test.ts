@@ -28,6 +28,7 @@ function plan(id: number, days: number[]): TrainingPlan {
   return {
     id,
     plan_name: 'Strength, 2 days per week',
+    source: 'generated',
     goal: 'strength',
     num_training_days: days.length,
     experience_level: 'beginner',

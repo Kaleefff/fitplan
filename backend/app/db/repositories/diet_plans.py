@@ -29,6 +29,7 @@ from app.db.models import (
     UserAllergen,
     UserExcludedFood,
 )
+from app.db.repositories.library import database_food, food_visible_to
 from app.db.repositories.nutrition_logs import MAX_LOG_TOTAL, ZERO, Macros, item_macros
 from app.db.repositories.profile_data import SqlProfileStore
 from app.db.repositories.training_plans import ORDER_OFFSET
@@ -63,12 +64,19 @@ class SqlDietPlanStore:
         return await SqlProfileStore(self._session).get_profile(user_id)
 
     async def foods(self) -> list[FoodInfo]:
+        """Database foods only (D29): the generator (5.2) and single-food suggestions (10)
+        never use an own food. TODO(questions.md [B-31] own-plan-meal-suggestions): the
+        meals of an own plan need their own foods too."""
         allergens = defaultdict(set)
         for food_id, allergen_id in await self._session.execute(
             select(FoodItemAllergen.food_item_id, FoodItemAllergen.allergen_id)
+            .join(FoodItem, FoodItem.id == FoodItemAllergen.food_item_id)
+            .where(database_food())
         ):
             allergens[food_id].add(allergen_id)
-        rows = await self._session.scalars(select(FoodItem).order_by(FoodItem.id))
+        rows = await self._session.scalars(
+            select(FoodItem).where(database_food()).order_by(FoodItem.id)
+        )
         return [
             FoodInfo(
                 id=f.id,
@@ -187,7 +195,7 @@ class SqlDietPlanStore:
         source (4.8). No meals is valid (own targets only). Items: active foods
         (UNKNOWN_FOOD), each at most once per meal (DUPLICATE); a meal total above
         NUMERIC(6, 2) is TOO_LARGE. Nothing is written when it rejects."""
-        priced = await self._price(plan.meals)
+        priced = await self._price(user_id, plan.meals)
         if isinstance(priced, Rejected):
             return priced
         await self._session.execute(
@@ -259,7 +267,7 @@ class SqlDietPlanStore:
         seen: set[int] = set()
         for i, meal in enumerate(meals):
             if meal.id is not None:
-                if meal.id in seen:  # TODO(questions.md [DB-17] repeated-id)
+                if meal.id in seen:  # 13.3: the same id twice is a duplicate
                     return Rejected(PlanWriteError.DUPLICATE, ("meals", i, "id"))
                 seen.add(meal.id)
         current = set(
@@ -270,7 +278,7 @@ class SqlDietPlanStore:
         for i, meal in enumerate(meals):
             if meal.id is not None and meal.id not in current:
                 return Rejected(PlanWriteError.UNKNOWN_ID, ("meals", i, "id"))
-        priced = await self._price(meals)
+        priced = await self._price(user_id, meals)
         if isinstance(priced, Rejected):
             return priced
 
@@ -311,8 +319,10 @@ class SqlDietPlanStore:
             return Rejected(PlanWriteError.ARCHIVED)
         return None
 
-    async def _price(self, meals: Sequence[PlannedMealIn]) -> Priced | Rejected:
-        """Grams at 0.1 g and the totals of each meal, as nutrition logs price them."""
+    async def _price(self, user_id: int, meals: Sequence[PlannedMealIn]) -> Priced | Rejected:
+        """Grams at 0.1 g and the totals of each meal, as nutrition logs price them.
+        Active database foods and the user's own (13.2, D29), locked FOR KEY SHARE as in
+        nutrition logs, so deleting an own food waits for the plan write."""
         for i, meal in enumerate(meals):
             seen: set[int] = set()
             for k, item in enumerate(meal.items):
@@ -321,11 +331,12 @@ class SqlDietPlanStore:
                     return Rejected(PlanWriteError.DUPLICATE, at)
                 seen.add(item.food_item_id)
         wanted = {item.food_item_id for meal in meals for item in meal.items}
-        # TODO(DB-18): also visible to the user, `user_id IS NULL OR user_id = owner` (D29)
         foods = {
             food.id: food
             for food in await self._session.scalars(
-                select(FoodItem).where(FoodItem.id.in_(wanted), FoodItem.is_active)
+                select(FoodItem)
+                .where(FoodItem.id.in_(wanted), FoodItem.is_active, food_visible_to(user_id))
+                .with_for_update(read=True, key_share=True)
             )
         }
         priced: Priced = []

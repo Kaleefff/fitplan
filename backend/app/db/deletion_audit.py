@@ -8,7 +8,9 @@ One finding per place, each with the exact check and its count:
   (`session_exercise`, `workout_set`, `nutrition_log_food_item`, ...) are counted through
   their parents. A row counts when any of its FKs points at a counted parent row:
   ownership (`training_session` -> `training_plan`) and reference (`session_exercise` -> a
-  custom exercise) alike. Library exercises (`exercise.user_id IS NULL`) are not counted.
+  custom exercise) alike. Library exercises (`exercise.user_id IS NULL`) and database
+  foods (`food_item.user_id IS NULL`, D29) are not counted; own foods, their allergen and
+  category links and one-off log items are.
 - PostgreSQL, email: `app_user` by `lower(email)`, and the email in every text, enum,
   JSON and array column of every table, so a copy such as `oauth_identity.email` is found.
 - MongoDB: documents with `userId` = the id, in every collection of the app database.
@@ -62,13 +64,12 @@ ROOT = "app_user"
 # Tables that hold no user data: no FK path leads from them to app_user. The coverage test
 # (tests/db/test_account_deletion.py) fails for a new table that is neither reachable from
 # app_user nor listed here, so every new table is classified on purpose.
+# food_item and its links left this list with own foods (DB-18, D29): they are reached
+# through food_item.user_id, as exercise is (D26).
 REFERENCE_TABLES = frozenset(
     {
         "allergen",
         "food_category",
-        "food_item",
-        "food_item_allergen",
-        "food_item_category",
         "injury_type",
         "muscle_group",
     }

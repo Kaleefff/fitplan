@@ -9,6 +9,7 @@ from app.db.models.diet import (
     Meal,
     MealFoodItem,
     NutritionLog,
+    NutritionLogCustomItem,
     NutritionLogFoodItem,
     UserExcludedFood,
 )
@@ -62,6 +63,7 @@ __all__ = [
     "MuscleGroup",
     "Notification",
     "NutritionLog",
+    "NutritionLogCustomItem",
     "NutritionLogFoodItem",
     "OauthIdentity",
     "PasswordResetToken",

@@ -51,6 +51,7 @@ from app.db.enums import DifficultyLevel, EquipmentType, PlanStatus
 from app.db.models import (
     AppUser,
     DietPlan,
+    FoodItem,
     NutritionLog,
     PersonalRecord,
     TrainingPlan,
@@ -61,6 +62,7 @@ from app.db.models import (
 )
 from app.db.repositories.analytics import SqlAnalyticsStore
 from app.db.repositories.body_metrics import SqlBodyMetricsStore
+from app.db.repositories.custom_foods import CustomFoodChecks
 from app.db.repositories.diet_plans import SqlDietPlanStore
 from app.db.repositories.library import SqlLibraryRepository
 from app.db.repositories.nutrition_logs import SqlNutritionLogStore
@@ -84,11 +86,15 @@ from app.services.diet_plans import MealItemIn, PlannedMealIn
 from app.services.training_plans import PlannedExerciseIn
 
 # Tables that grow with users and time. The reference tables (exercise and its links,
-# muscle_group, food_item and its links, allergen, injury_type and its exclusions) are
-# small and fixed, so a Seq Scan there is fine.
+# muscle_group, food_category and the category links, allergen, injury_type and its
+# exclusions) are small and fixed, so a Seq Scan there is fine. food_item and its allergen
+# links grow with own foods (up to 500 a user, DB-18), so they count as large.
 LARGE_TABLES = frozenset(
     {
         "body_metrics",
+        "food_item",
+        "food_item_allergen",
+        "nutrition_log_custom_item",
         "workout_log",
         "workout_log_exercise",
         "workout_set",
@@ -138,6 +144,7 @@ class Context:
     workout_uuid: uuid.UUID | None  # the client_uuid of the newest row, tombstones included
     nutrition_log_uuid: uuid.UUID | None
     body_metrics_uuid: uuid.UUID | None
+    own_food_id: int | None = None  # the user's newest active own food (DB-18)
 
 
 @dataclass(frozen=True)
@@ -152,6 +159,7 @@ class Stores:
     reports: SqlReportStore
     schedule: SqlScheduleStore
     sync: SqlSyncStore
+    custom_foods: CustomFoodChecks
 
 
 def _stores(session: AsyncSession, sessions: async_sessionmaker[AsyncSession]) -> Stores:
@@ -166,6 +174,7 @@ def _stores(session: AsyncSession, sessions: async_sessionmaker[AsyncSession]) -
         reports=SqlReportStore(sessions),
         schedule=SqlScheduleStore(session),
         sync=SqlSyncStore(session),
+        custom_foods=CustomFoodChecks(session),
     )
 
 
@@ -299,6 +308,23 @@ REVIEWS: tuple[Review, ...] = (
         lambda s, c: s.library.eligible_exercises(c.user_id, level=c.level, equipment=c.equipment),
     ),
     Review("library.eligible_foods", lambda s, c: s.library.eligible_foods(c.user_id)),
+    # own foods (DB-18): the food list and detail, the limit and the delete decision
+    Review("library.list_foods", lambda s, c: s.library.list_foods(c.user_id, limit=PAGE)),
+    Review(
+        "library.list_foods(custom_only)",
+        lambda s, c: s.library.list_foods(c.user_id, custom_only=True, limit=PAGE),
+    ),
+    Review(
+        "library.get_food(own)",
+        lambda s, c: s.library.get_food(c.user_id, c.own_food_id),
+        needs=("own_food_id",),
+    ),
+    Review("custom_foods.active_count", lambda s, c: s.custom_foods.active_count(c.user_id)),
+    Review(
+        "custom_foods.referenced",
+        lambda s, c: s.custom_foods.referenced(c.own_food_id),
+        needs=("own_food_id",),
+    ),
     # other
     Review("reports.list_reports", lambda s, c: s.reports.list_reports(c.user_id, PAGE, 0)),
     Review(
@@ -401,6 +427,12 @@ async def load_context(conn: AsyncConnection, user_id: int, now: datetime | None
         .order_by(NutritionLog.log_date.desc(), NutritionLog.id.desc())
         .limit(1)
     )
+    own_food_id = await conn.scalar(
+        select(FoodItem.id)
+        .where(FoodItem.user_id == user_id, FoodItem.is_active)
+        .order_by(FoodItem.id.desc())
+        .limit(1)
+    )
     limits = (
         await conn.execute(
             select(UserProfile.experience_level, UserProfile.equipment).where(
@@ -423,6 +455,7 @@ async def load_context(conn: AsyncConnection, user_id: int, now: datetime | None
         workout_uuid=await _newest_uuid(conn, WORKOUT, user_id),
         nutrition_log_uuid=await _newest_uuid(conn, NUTRITION_LOG, user_id),
         body_metrics_uuid=await _newest_uuid(conn, BODY_METRICS, user_id),
+        own_food_id=own_food_id,
     )
 
 

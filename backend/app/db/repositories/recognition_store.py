@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db.models import FoodItem
+from app.db.repositories.library import database_food
 from app.db.repositories.meal_recognitions import MongoMealRecognitionRepository, RecognisedItem
 from app.db.repositories.nutrition_logs import NutritionLogView
 from app.db.repositories.recognition import (
@@ -29,11 +30,17 @@ class SqlRecognitionStore:
         self._matcher = SqlRecognitionMatcher(sessions)
 
     async def active_labels(self) -> list[str]:
-        """`recognition_label` of every active food, as stored (unique, A-01)."""
+        """`recognition_label` of every active database food, as stored (unique, A-01).
+        An own food never has one (D29, CHECK food_item_custom_no_label_check); the
+        filter says so anyway."""
         async with self._sessions() as session:
             labels = await session.scalars(
                 select(FoodItem.recognition_label)
-                .where(FoodItem.is_active, FoodItem.recognition_label.is_not(None))
+                .where(
+                    FoodItem.is_active,
+                    database_food(),
+                    FoodItem.recognition_label.is_not(None),
+                )
                 .order_by(FoodItem.recognition_label)
             )
             return list(labels)

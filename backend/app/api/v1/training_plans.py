@@ -203,7 +203,7 @@ class PlannedExerciseInput(BaseModel):
 class PlannedSessionInput(BaseModel):
     session_name: SessionName = Field(default=None, description='Default "Day <k>"')
     day_of_week: Weekday
-    # TODO(questions.md [B-30] add-session-exercises): 1-15, so no session is ever empty
+    # algorithms.md 0 and 13.3: 1-15, so the API never leaves a session empty
     exercises: Annotated[
         list[PlannedExerciseInput], Field(min_length=1, max_length=OWN_EXERCISES_MAX)
     ]
@@ -435,7 +435,7 @@ class SessionExerciseMergeInput(BaseModel):
 
 
 class SessionExercisesInput(BaseModel):
-    # TODO(questions.md [B-30] add-session-exercises): 1-15, so no session is ever empty
+    # algorithms.md 0 and 13.3: 1-15, so the API never leaves a session empty
     exercises: Annotated[
         list[SessionExerciseMergeInput], Field(min_length=1, max_length=OWN_EXERCISES_MAX)
     ]

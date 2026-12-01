@@ -24,12 +24,14 @@ const meal = (id: number, day: number, order: number): DietPlan['meals'][number]
   planned_protein: 30,
   planned_fat: 20,
   planned_carbs: 70,
-  items: [{ food_item_id: id * 10, name: `Food ${id}`, grams: 150 }],
+  items: [{ food_item_id: id * 10, name: `Food ${id}`, grams: 150, allergy_warning: false }],
 });
 
 const plan = (start: string | null): DietPlan => ({
   id: 1,
   name: 'Plan',
+  source: 'generated',
+  warnings: [],
   goal: 'maintenance',
   diet_type: 'omnivore',
   meals_per_day: 3,

@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.types import String
 
 from app.db.models import FoodItem, FoodItemAllergen, UserAllergen
+from app.db.repositories.library import database_food, food_visible_to
 from app.db.repositories.meal_recognitions import (
     Candidate,
     MongoMealRecognitionRepository,
@@ -213,7 +214,9 @@ class SqlRecognitionMatcher:
             row = (
                 await session.execute(
                     select(FoodItem, shares_allergen).where(
-                        FoodItem.id == food_item_id, FoodItem.is_active
+                        FoodItem.id == food_item_id,
+                        FoodItem.is_active,
+                        food_visible_to(user_id),  # the user may pick an own food (D29)
                     )
                 )
             ).first()
@@ -255,7 +258,7 @@ async def _foods_by_label(
             == func.lower(func.trim(wanted.c.label)),
         )
         .outerjoin(FoodItemAllergen, FoodItemAllergen.food_item_id == FoodItem.id)
-        .where(FoodItem.is_active)
+        .where(FoodItem.is_active, database_food())  # never an own food (D29, 11)
         .order_by(FoodItem.id)
     )
     for label, food, allergen_id in rows:

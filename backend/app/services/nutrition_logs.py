@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 from app.core.errors import AppError, ErrorCode
 from app.db.repositories.nutrition_logs import (
     ClientUuidDeletedError,
+    CustomItemIn,
     DailySummaryView,
     DuplicateFoodError,
     ItemError,
@@ -44,6 +45,7 @@ class NutritionLogStore(Protocol):
         log_id: int,
         changes: Mapping[str, object],
         items: Sequence[ItemIn] | None,
+        custom_items: Sequence[CustomItemIn] | None = None,
     ) -> NutritionLogView | None: ...
 
     async def soft_delete(self, user_id: int, log_id: int) -> bool: ...

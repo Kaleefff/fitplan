@@ -1,9 +1,17 @@
 """Nutrition logs and the daily summary (DB-09; FR-A3, FR-R2 data; api-rules.md "Logs").
 
 Macros come from the food database: grams to 0.1, each item's kcal and macros half up
-to 2 places, the log's totals the sum of the rounded items. One `SqlNutritionLogStore`
-lives in one transaction (`SqlNutritionLogUnitOfWork`). Every query filters by the
-user; deleted logs are never returned.
+to 2 places, the log's totals the sum of the rounded items. A log item is a database food
+or one of the user's own foods (D29); the foods are locked FOR KEY SHARE while the log is
+written, so deleting an own food waits and then sees the new log (custom_foods.py).
+One `SqlNutritionLogStore` lives in one transaction (`SqlNutritionLogUnitOfWork`). Every
+query filters by the user; deleted logs are never returned.
+
+One-off items (FR-P14, algorithms.md 13.5, D29) are products logged without a food: a
+name, optional grams, and the kcal and macros of the eaten amount, kept as entered
+(values half up to 2 places, grams to 0.1). A log has food items, one-off items or both,
+at least one item in total, and at most 20 one-off items. Its totals are the rounded food
+items plus the one-off items; the 9999.99 limit applies to that sum.
 """
 
 import uuid
@@ -19,12 +27,21 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db.enums import MealType as DbMealType
 from app.db.enums import PlanStatus
-from app.db.models import DietPlan, FoodItem, Meal, NutritionLog, NutritionLogFoodItem
+from app.db.models import (
+    DietPlan,
+    FoodItem,
+    Meal,
+    NutritionLog,
+    NutritionLogCustomItem,
+    NutritionLogFoodItem,
+)
+from app.db.repositories.library import food_visible_to
 from app.domain.constants import MealType
 from app.domain.rounding import round_half_up
 
 CLIENT_UUID_CONSTRAINT = "nutrition_log_user_id_client_uuid_key"
 MAX_LOG_TOTAL = Decimal("9999.99")  # nutrition_log.actual_* are NUMERIC(6, 2)
+MAX_CUSTOM_ITEMS = 20  # one-off items per log (algorithms.md 0)
 PATCH_FIELDS = frozenset(
     {"log_date", "meal_type", "planned_meal_id", "hunger_level_before", "hunger_level_after"}
 )
@@ -57,6 +74,27 @@ class ZeroGramsError(ItemError):
     """items[index] has grams that round to 0.0."""
 
 
+class CustomItemError(Exception):
+    """A one-off item of the request is invalid; `index` is its position in
+    `custom_items`."""
+
+    def __init__(self, index: int) -> None:
+        super().__init__(index)
+        self.index = index
+
+
+class CustomItemZeroGramsError(CustomItemError):
+    """custom_items[index] has grams that round to 0.0."""
+
+
+class TooManyCustomItemsError(Exception):
+    """More than 20 one-off items (algorithms.md 0)."""
+
+
+class EmptyLogError(Exception):
+    """The log would have no food item and no one-off item (algorithms.md 13.5)."""
+
+
 class LogTooLargeError(Exception):
     """The log is above 9999.99 kcal, or a macro total above 9999.99 g (422 `too_large`)."""
 
@@ -75,6 +113,18 @@ class ItemIn:
 
 
 @dataclass(frozen=True)
+class CustomItemIn:
+    """A one-off item: the values of the eaten amount, as entered (13.5)."""
+
+    name: str
+    grams: Decimal | None
+    kcal: Decimal
+    protein: Decimal
+    fat: Decimal
+    carbs: Decimal
+
+
+@dataclass(frozen=True)
 class NutritionLogIn:
     client_uuid: uuid.UUID | None
     log_date: date
@@ -87,6 +137,7 @@ class NutritionLogIn:
     meal_photo_url: str | None = None
     ai_confidence: Decimal | None = None
     ai_was_edited: bool | None = None
+    custom_items: tuple[CustomItemIn, ...] = ()
 
     def __post_init__(self) -> None:
         if (self.ai_confidence is None) != (self.ai_was_edited is None):
@@ -128,6 +179,21 @@ class LogItemView:
 
 
 @dataclass(frozen=True)
+class CustomItemView:
+    id: int
+    name: str
+    grams: Decimal | None
+    kcal: Decimal
+    protein: Decimal
+    fat: Decimal
+    carbs: Decimal
+
+    @property
+    def macros(self) -> "Macros":
+        return Macros(self.kcal, self.protein, self.fat, self.carbs)
+
+
+@dataclass(frozen=True)
 class NutritionLogView:
     id: int
     user_id: int
@@ -146,6 +212,7 @@ class NutritionLogView:
     hunger_level_after: int | None
     logged_at: datetime
     items: tuple[LogItemView, ...]
+    custom_items: tuple[CustomItemView, ...] = ()  # ordered by id
 
     @property
     def totals(self) -> Macros:
@@ -190,7 +257,11 @@ class SqlNutritionLogStore:
             existing = await self._by_client_uuid(user_id, log.client_uuid)
             if existing is not None:
                 return await self._replay(existing)
-        grams, totals = await self._priced(log.items)
+        if not log.items and not log.custom_items:
+            raise EmptyLogError
+        grams, food_totals = await self._priced(user_id, log.items)
+        custom, custom_totals = _custom_priced(log.custom_items)
+        totals = _checked(food_totals + custom_totals)
         await self._check_planned_meal(user_id, log.planned_meal_id)
         row = NutritionLog(
             user_id=user_id,
@@ -216,6 +287,7 @@ class SqlNutritionLogStore:
             # a concurrent create with the same client_uuid committed first
             return await self._replay(await self._by_client_uuid(user_id, log.client_uuid))
         await self._insert_items(row.id, grams)
+        await self._insert_custom_items(row.id, custom)
         return await self.get(user_id, row.id)
 
     async def get(self, user_id: int, log_id: int) -> NutritionLogView | None:
@@ -254,8 +326,15 @@ class SqlNutritionLogStore:
         log_id: int,
         changes: Mapping[str, object],
         items: Sequence[ItemIn] | None,
+        custom_items: Sequence[CustomItemIn] | None = None,
     ) -> NutritionLogView | None:
-        """PATCH: the fields in `changes`; `items` (when given) replace all items."""
+        """PATCH: the fields in `changes`; `items` and `custom_items` (each when given)
+        replace all items of their kind.
+
+        The part not given keeps its stored values: stored one-off items as they are, and
+        stored food items as their share of the stored totals (the totals minus the stored
+        one-off items), not repriced, so editing an own food never changes a log (13.4).
+        """
         unknown = set(changes) - PATCH_FIELDS
         if unknown:
             raise ValueError(f"not a nutrition log field: {sorted(unknown)}")
@@ -272,13 +351,8 @@ class SqlNutritionLogStore:
             return None
         if changes.get("planned_meal_id") is not None:
             await self._check_planned_meal(user_id, changes["planned_meal_id"])
-        if items is not None:
-            grams, totals = await self._priced(items)
-            await self._session.execute(
-                delete(NutritionLogFoodItem).where(NutritionLogFoodItem.nutrition_log_id == log_id)
-            )
-            await self._insert_items(log_id, grams)
-            _set_totals(row, totals)
+        if items is not None or custom_items is not None:
+            await self._replace_items(row, items, custom_items)
         for field, value in changes.items():
             setattr(row, field, DbMealType(value.value) if field == "meal_type" else value)
         # always UPDATE the parent, even when only the items change and the totals stay
@@ -346,8 +420,11 @@ class SqlNutritionLogStore:
             raise ClientUuidDeletedError
         return (await self._views([existing]))[0]
 
-    async def _priced(self, items: Sequence[ItemIn]) -> tuple[list[tuple[int, Decimal]], Macros]:
-        """Grams at 0.1 g per food and the log's totals; raises the first invalid item."""
+    async def _priced(
+        self, user_id: int, items: Sequence[ItemIn]
+    ) -> tuple[list[tuple[int, Decimal]], Macros]:
+        """Grams at 0.1 g per food and the log's totals; raises the first invalid item.
+        Another user's own food is unknown, like a missing one (D29)."""
         seen: set[int] = set()
         for i, item in enumerate(items):
             if item.food_item_id in seen:
@@ -356,7 +433,9 @@ class SqlNutritionLogStore:
         foods = {
             food.id: food
             for food in await self._session.scalars(
-                select(FoodItem).where(FoodItem.id.in_(seen), FoodItem.is_active)
+                select(FoodItem)
+                .where(FoodItem.id.in_(seen), FoodItem.is_active, food_visible_to(user_id))
+                .with_for_update(read=True, key_share=True)
             )
         }
         grams: list[tuple[int, Decimal]] = []
@@ -370,9 +449,48 @@ class SqlNutritionLogStore:
                 raise ZeroGramsError(i)
             grams.append((food.id, quantised))
             totals += item_macros(food, quantised)
-        if max(totals.kcal, totals.protein, totals.fat, totals.carbs) > MAX_LOG_TOTAL:
-            raise LogTooLargeError
         return grams, totals
+
+    async def _replace_items(
+        self,
+        row: NutritionLog,
+        items: Sequence[ItemIn] | None,
+        custom_items: Sequence[CustomItemIn] | None,
+    ) -> None:
+        """update: replaces the given kinds of items and sets the totals (see update)."""
+        stored_custom = await self._custom_rows([row.id])
+        stored_custom_totals = sum((c.macros for c in stored_custom[row.id]), ZERO)
+        if items is None:
+            food_count = await self._session.scalar(
+                select(func.count()).where(NutritionLogFoodItem.nutrition_log_id == row.id)
+            )
+            food_totals = _row_totals(row) - stored_custom_totals
+        else:
+            grams, food_totals = await self._priced(row.user_id, items)
+            food_count = len(items)
+        if custom_items is None:
+            custom_count = len(stored_custom[row.id])
+            custom_totals = stored_custom_totals
+        else:
+            custom, custom_totals = _custom_priced(custom_items)
+            custom_count = len(custom)
+        if food_count + custom_count == 0:
+            raise EmptyLogError
+        totals = _checked(food_totals + custom_totals)
+
+        if items is not None:
+            await self._session.execute(
+                delete(NutritionLogFoodItem).where(NutritionLogFoodItem.nutrition_log_id == row.id)
+            )
+            await self._insert_items(row.id, grams)
+        if custom_items is not None:
+            await self._session.execute(
+                delete(NutritionLogCustomItem).where(
+                    NutritionLogCustomItem.nutrition_log_id == row.id
+                )
+            )
+            await self._insert_custom_items(row.id, custom)
+        _set_totals(row, totals)
 
     async def _check_planned_meal(self, user_id: int, meal_id: int | None) -> None:
         if meal_id is None:
@@ -392,8 +510,45 @@ class SqlNutritionLogStore:
         )
         await self._session.flush()
 
+    async def _insert_custom_items(self, log_id: int, custom: list[CustomItemIn]) -> None:
+        self._session.add_all(
+            NutritionLogCustomItem(
+                nutrition_log_id=log_id,
+                name=item.name,
+                grams=item.grams,
+                kcal=item.kcal,
+                protein=item.protein,
+                fat=item.fat,
+                carbs=item.carbs,
+            )
+            for item in custom
+        )
+        await self._session.flush()
+
+    async def _custom_rows(self, log_ids: list[int]) -> dict[int, list[CustomItemView]]:
+        """The one-off items of the given logs, by id (one query)."""
+        custom: dict[int, list[CustomItemView]] = {log_id: [] for log_id in log_ids}
+        if log_ids:
+            for item in await self._session.scalars(
+                select(NutritionLogCustomItem)
+                .where(NutritionLogCustomItem.nutrition_log_id.in_(log_ids))
+                .order_by(NutritionLogCustomItem.nutrition_log_id, NutritionLogCustomItem.id)
+            ):
+                custom[item.nutrition_log_id].append(
+                    CustomItemView(
+                        item.id,
+                        item.name,
+                        item.grams,
+                        item.kcal,
+                        item.protein,
+                        item.fat,
+                        item.carbs,
+                    )
+                )
+        return custom
+
     async def _views(self, rows: list[NutritionLog]) -> list[NutritionLogView]:
-        """One query for the items of all `rows`."""
+        """One query for the food items and one for the one-off items of all `rows`."""
         items: dict[int, list[LogItemView]] = {row.id: [] for row in rows}
         if rows:
             for log_id, food_id, name, grams in await self._session.execute(
@@ -408,6 +563,7 @@ class SqlNutritionLogStore:
                 .order_by(NutritionLogFoodItem.nutrition_log_id, NutritionLogFoodItem.food_item_id)
             ):
                 items[log_id].append(LogItemView(food_id, name, grams))
+        custom = await self._custom_rows(list(items))
         return [
             NutritionLogView(
                 id=row.id,
@@ -427,9 +583,45 @@ class SqlNutritionLogStore:
                 hunger_level_after=row.hunger_level_after,
                 logged_at=row.logged_at,
                 items=tuple(items[row.id]),
+                custom_items=tuple(custom[row.id]),
             )
             for row in rows
         ]
+
+
+def _custom_priced(items: Sequence[CustomItemIn]) -> tuple[list[CustomItemIn], Macros]:
+    """The one-off items rounded as stored (values half up to 2 places, grams to 0.1)
+    and their sum; raises for more than 20 or for grams that round to 0.0."""
+    if len(items) > MAX_CUSTOM_ITEMS:
+        raise TooManyCustomItemsError
+    rounded: list[CustomItemIn] = []
+    totals = ZERO
+    for i, item in enumerate(items):
+        grams = None if item.grams is None else round_half_up(item.grams, 1)
+        if grams is not None and grams <= 0:
+            raise CustomItemZeroGramsError(i)
+        values = Macros(
+            round_half_up(item.kcal, 2),
+            round_half_up(item.protein, 2),
+            round_half_up(item.fat, 2),
+            round_half_up(item.carbs, 2),
+        )
+        rounded.append(
+            CustomItemIn(item.name, grams, values.kcal, values.protein, values.fat, values.carbs)
+        )
+        totals += values
+    return rounded, totals
+
+
+def _checked(totals: Macros) -> Macros:
+    """The 9999.99 limit on the log's totals, food and one-off items together."""
+    if max(totals.kcal, totals.protein, totals.fat, totals.carbs) > MAX_LOG_TOTAL:
+        raise LogTooLargeError
+    return totals
+
+
+def _row_totals(row: NutritionLog) -> Macros:
+    return Macros(row.actual_cals, row.actual_protein, row.actual_fat, row.actual_carbs)
 
 
 def _set_totals(row: NutritionLog, totals: Macros) -> None:
