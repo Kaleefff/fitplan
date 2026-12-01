@@ -1,16 +1,23 @@
-"""Diet plans and the food catalogue: `app.services.diet_plans.DietPlanStore` (B-12)."""
+"""Diet plans and the food catalogue: `app.services.diet_plans.DietPlanStore` (B-12).
+
+Own targets and diets and the meals of a day (DB-17; algorithms.md 13.2, 13.3, D28): a
+meal's planned values are the sum of its items, each priced as a nutrition log prices it
+(`item_macros`: grams to 0.1, values half up to 2 places); `planned_cals` is that sum
+half up to an integer. `meal_order` follows the list within the day; it is rewritten as
+the training store rewrites its orders (ORDER_OFFSET, see training_plans.py).
+"""
 
 from collections import defaultdict
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from datetime import date, time
 from decimal import Decimal
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, exists, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db.enums import DietType as DbDietType
-from app.db.enums import GoalType, PlanStatus
+from app.db.enums import GoalType, PlanSource, PlanStatus
 from app.db.enums import MealType as DbMealType
 from app.db.models import (
     AppUser,
@@ -22,12 +29,25 @@ from app.db.models import (
     UserAllergen,
     UserExcludedFood,
 )
+from app.db.repositories.nutrition_logs import MAX_LOG_TOTAL, ZERO, Macros, item_macros
 from app.db.repositories.profile_data import SqlProfileStore
-from app.domain.constants import DietRole, MealType
+from app.db.repositories.training_plans import ORDER_OFFSET
+from app.domain.constants import DietRole, Goal, MealType
 from app.domain.diet import FoodInfo, GeneratedDietPlan
 from app.domain.nutrition import NutritionTargets
-from app.services.diet_plans import DietPlanView, DietRequest, MealItemView, MealView
+from app.domain.rounding import round_half_up, round_int
+from app.services.diet_plans import (
+    CustomDietPlanIn,
+    DietPlanView,
+    DietRequest,
+    MealItemView,
+    MealView,
+    PlannedMealIn,
+)
 from app.services.profile import ProfileView
+from app.services.training_plans import PlanWriteError, Rejected
+
+Priced = list[tuple[list[tuple[int, Decimal]], Macros]]  # per meal: (food id, grams), totals
 
 
 class SqlDietPlanStore:
@@ -160,24 +180,221 @@ class SqlDietPlanStore:
             .values(status=PlanStatus.ACTIVE, start_date=start, end_date=end)
         )
 
+    # ------------------------------------------------------------ own plans (13.2, 13.3)
+
+    async def create_custom_draft(self, user_id: int, plan: CustomDietPlanIn) -> int | Rejected:
+        """13.2: the new draft's id, source custom, replacing the previous draft of either
+        source (4.8). No meals is valid (own targets only). Items: active foods
+        (UNKNOWN_FOOD), each at most once per meal (DUPLICATE); a meal total above
+        NUMERIC(6, 2) is TOO_LARGE. Nothing is written when it rejects."""
+        priced = await self._price(plan.meals)
+        if isinstance(priced, Rejected):
+            return priced
+        await self._session.execute(
+            delete(DietPlan).where(DietPlan.user_id == user_id, DietPlan.status == PlanStatus.DRAFT)
+        )
+        row = DietPlan(
+            user_id=user_id,
+            name=plan.name,
+            goal=GoalType(plan.goal.value),
+            diet_type=DbDietType(plan.diet_type.value),
+            meals_per_day=plan.meals_per_day,
+            daily_cal_goal=plan.daily_cal_goal,
+            protein_goal=plan.protein_goal,
+            fat_goal=plan.fat_goal,
+            carbs_goal=plan.carbs_goal,
+            status=PlanStatus.DRAFT,
+            source=PlanSource.CUSTOM,
+        )
+        self._session.add(row)
+        await self._session.flush()
+        orders: dict[int, int] = defaultdict(int)
+        for meal, (grams, totals) in zip(plan.meals, priced, strict=True):
+            orders[meal.day_index] += 1  # list order within the day (13.2)
+            meal_id = await self._insert_meal(
+                row.id, meal.day_index, orders[meal.day_index], meal, totals
+            )
+            self._add_items(meal_id, grams)
+        await self._session.flush()
+        return row.id
+
+    async def set_plan_fields(
+        self,
+        user_id: int,
+        plan_id: int,
+        name: str,
+        goal: Goal,
+        daily_cal_goal: int,
+        protein_goal: Decimal,
+        fat_goal: Decimal,
+        carbs_goal: Decimal,
+    ) -> Rejected | None:
+        """13.3: name, goal and targets; the service checks them (13.2)."""
+        if rejected := await self._lock_plan(user_id, plan_id):
+            return rejected
+        await self._session.execute(
+            update(DietPlan)
+            .where(DietPlan.id == plan_id)
+            .values(
+                name=name,
+                goal=GoalType(goal.value),
+                daily_cal_goal=daily_cal_goal,
+                protein_goal=protein_goal,
+                fat_goal=fat_goal,
+                carbs_goal=carbs_goal,
+            )
+        )
+        return None
+
+    async def replace_day_meals(
+        self, user_id: int, plan_id: int, day_index: int, meals: Sequence[PlannedMealIn]
+    ) -> Rejected | None:
+        """13.3: the day's whole list, merged by id. A meal with an id updates that meal of
+        this plan and day (UNKNOWN_ID for any other id) and keeps its id and log links; its
+        items are replaced as a whole. A meal without an id is new. A meal missing from
+        the list is deleted, and `nutrition_log.planned_meal_id` becomes NULL (foreign
+        key). `day_index` of the entries is ignored: every meal is on `day_index`."""
+        if rejected := await self._lock_plan(user_id, plan_id):
+            return rejected
+        seen: set[int] = set()
+        for i, meal in enumerate(meals):
+            if meal.id is not None:
+                if meal.id in seen:  # TODO(questions.md [DB-17] repeated-id)
+                    return Rejected(PlanWriteError.DUPLICATE, ("meals", i, "id"))
+                seen.add(meal.id)
+        current = set(
+            await self._session.scalars(
+                select(Meal.id).where(Meal.diet_plan_id == plan_id, Meal.day_index == day_index)
+            )
+        )
+        for i, meal in enumerate(meals):
+            if meal.id is not None and meal.id not in current:
+                return Rejected(PlanWriteError.UNKNOWN_ID, ("meals", i, "id"))
+        priced = await self._price(meals)
+        if isinstance(priced, Rejected):
+            return priced
+
+        await self._session.execute(
+            delete(Meal).where(
+                Meal.diet_plan_id == plan_id, Meal.day_index == day_index, Meal.id.not_in(seen)
+            )
+        )
+        if seen:  # out of the way of the final orders (module docstring)
+            await self._session.execute(
+                update(Meal)
+                .where(Meal.id.in_(seen))
+                .values(meal_order=Meal.meal_order + ORDER_OFFSET)
+            )
+            await self._session.execute(delete(MealFoodItem).where(MealFoodItem.meal_id.in_(seen)))
+        for k, (meal, (grams, totals)) in enumerate(zip(meals, priced, strict=True), start=1):
+            if meal.id is None:
+                meal_id = await self._insert_meal(plan_id, day_index, k, meal, totals)
+            else:
+                await self._session.execute(
+                    update(Meal).where(Meal.id == meal.id).values(**_meal_values(k, meal, totals))
+                )
+                meal_id = meal.id
+            self._add_items(meal_id, grams)
+        await self._session.flush()
+        return None
+
+    async def _lock_plan(self, user_id: int, plan_id: int) -> Rejected | None:
+        """Locks the user's plan for an edit; NOT_FOUND or ARCHIVED otherwise."""
+        status = await self._session.scalar(
+            select(DietPlan.status)
+            .where(DietPlan.id == plan_id, DietPlan.user_id == user_id)
+            .with_for_update()
+        )
+        if status is None:
+            return Rejected(PlanWriteError.NOT_FOUND)
+        if status == PlanStatus.ARCHIVED:
+            return Rejected(PlanWriteError.ARCHIVED)
+        return None
+
+    async def _price(self, meals: Sequence[PlannedMealIn]) -> Priced | Rejected:
+        """Grams at 0.1 g and the totals of each meal, as nutrition logs price them."""
+        for i, meal in enumerate(meals):
+            seen: set[int] = set()
+            for k, item in enumerate(meal.items):
+                if item.food_item_id in seen:
+                    at = ("meals", i, "items", k, "food_item_id")
+                    return Rejected(PlanWriteError.DUPLICATE, at)
+                seen.add(item.food_item_id)
+        wanted = {item.food_item_id for meal in meals for item in meal.items}
+        # TODO(DB-18): also visible to the user, `user_id IS NULL OR user_id = owner` (D29)
+        foods = {
+            food.id: food
+            for food in await self._session.scalars(
+                select(FoodItem).where(FoodItem.id.in_(wanted), FoodItem.is_active)
+            )
+        }
+        priced: Priced = []
+        for i, meal in enumerate(meals):
+            grams: list[tuple[int, Decimal]] = []
+            totals = ZERO
+            for k, item in enumerate(meal.items):
+                food = foods.get(item.food_item_id)
+                if food is None:
+                    at = ("meals", i, "items", k, "food_item_id")
+                    return Rejected(PlanWriteError.UNKNOWN_FOOD, at)
+                quantised = round_half_up(item.grams, 1)
+                grams.append((food.id, quantised))
+                totals += item_macros(food, quantised)
+            # meal.planned_* are NUMERIC(6, 2): api-rules.md "Own plans" `too_large`
+            if max(totals.protein, totals.fat, totals.carbs) > MAX_LOG_TOTAL:
+                return Rejected(PlanWriteError.TOO_LARGE, ("meals", i, "items"))
+            priced.append((grams, totals))
+        return priced
+
+    async def _insert_meal(
+        self, plan_id: int, day_index: int, meal_order: int, meal: PlannedMealIn, totals: Macros
+    ) -> int:
+        row = Meal(
+            diet_plan_id=plan_id, day_index=day_index, **_meal_values(meal_order, meal, totals)
+        )
+        self._session.add(row)
+        await self._session.flush()
+        return row.id
+
+    def _add_items(self, meal_id: int, grams: list[tuple[int, Decimal]]) -> None:
+        self._session.add_all(
+            MealFoodItem(meal_id=meal_id, food_item_id=food_id, grams=quantised)
+            for food_id, quantised in grams
+        )
+
     async def _view(self, plan: DietPlan) -> DietPlanView:
         await self._session.refresh(plan)
+        # populate_existing: the edits above write with UPDATE statements
         meals = (
             await self._session.scalars(
                 select(Meal)
                 .where(Meal.diet_plan_id == plan.id)
                 .order_by(Meal.day_index, Meal.meal_order)
+                .execution_options(populate_existing=True)
             )
         ).all()
+        allergy_warning = (  # 13.2: the food has an allergen of the plan's user
+            exists()
+            .where(
+                FoodItemAllergen.food_item_id == MealFoodItem.food_item_id,
+                UserAllergen.allergen_id == FoodItemAllergen.allergen_id,
+                UserAllergen.user_id == plan.user_id,
+            )
+            .correlate(MealFoodItem)
+        )
         items = defaultdict(list)
-        for meal_id, food_id, name, grams in await self._session.execute(
+        for meal_id, food_id, name, grams, warning in await self._session.execute(
             select(
-                MealFoodItem.meal_id, MealFoodItem.food_item_id, FoodItem.name, MealFoodItem.grams
+                MealFoodItem.meal_id,
+                MealFoodItem.food_item_id,
+                FoodItem.name,
+                MealFoodItem.grams,
+                allergy_warning.label("allergy_warning"),
             )
             .join(FoodItem, FoodItem.id == MealFoodItem.food_item_id)
             .where(MealFoodItem.meal_id.in_([m.id for m in meals]))
         ):
-            items[meal_id].append(MealItemView(food_id, name, grams))
+            items[meal_id].append(MealItemView(food_id, name, grams, allergy_warning=warning))
         return DietPlanView(
             id=plan.id,
             name=plan.name,
@@ -208,7 +425,20 @@ class SqlDietPlanStore:
                 )
                 for m in meals
             ),
+            source=plan.source.value,
         )
+
+
+def _meal_values(meal_order: int, meal: PlannedMealIn, totals: Macros) -> dict:
+    return {
+        "meal_type": DbMealType(meal.meal_type.value),
+        "meal_order": meal_order,
+        "planned_time": meal.planned_time,
+        "planned_cals": round_int(totals.kcal),
+        "planned_protein": totals.protein,
+        "planned_fat": totals.fat,
+        "planned_carbs": totals.carbs,
+    }
 
 
 class SqlDietPlanUnitOfWork:

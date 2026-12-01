@@ -1,16 +1,18 @@
-"""Training plans: generate a draft, read, accept (B-11; FR-P1, FR-P2, FR-P3, FR-P7).
+"""Training plans: generate a draft, read, accept (B-11; FR-P1, FR-P2, FR-P3, FR-P7); own
+plans and structural edits (B-30; FR-P11, FR-P16, algorithms.md 13.1 and 13.3, D28).
 
 The plan itself comes from `app/domain/training.py` (algorithms.md section 4); this
-module loads its inputs and stores its result. Generation and acceptance take the
-user's row lock, so two requests of one user never interleave.
+module loads its inputs and stores its result. Every write takes the user's row lock
+first, so two requests of one user never interleave.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from decimal import Decimal
-from typing import Protocol
+from enum import StrEnum
+from typing import Any, Protocol
 from zoneinfo import ZoneInfo
 
 from app.core.errors import AppError, ErrorCode
@@ -57,6 +59,7 @@ class SessionExerciseView:
     planned_weight: Decimal | None
     rest_seconds: int
     original_exercise_id: int | None  # the planned exercise before a swap (4.9)
+    injury_warning: bool = False  # 13.1: an active injury excludes it (4.3 rules 1-3)
 
 
 @dataclass(frozen=True)
@@ -83,6 +86,7 @@ class PlanView:
     status: str
     skipped_muscle_groups: tuple[str, ...]
     sessions: tuple[SessionView, ...]
+    source: str = "generated"  # D28: "generated" or "custom" (an own plan, FR-P11)
 
 
 @dataclass(frozen=True)
@@ -95,6 +99,64 @@ class SwapContext:
     experience_level: DifficultyLevel  # the plan's snapshot
     equipment: Equipment  # the plan's snapshot
     session_exercise_ids: frozenset[int]  # every exercise in the session, current included
+    plan_id: int  # for `renumber_sessions` after an edit (13.1 duration recompute)
+
+
+# ---------------------------------------------------------------- own plans (D28, 13)
+
+
+class PlanWriteError(StrEnum):
+    """Why a store write of an own plan or a structural edit stored nothing (13.1-13.3).
+    The service maps them: NOT_FOUND 404; ARCHIVED, LAST_SESSION, WEEKDAY_TAKEN 409; the
+    rest 422 `validation_error` with this value as `details[].code`."""
+
+    NOT_FOUND = "not_found"  # no such plan or session of this user
+    ARCHIVED = "archived"
+    UNKNOWN_EXERCISE = "unknown_exercise"
+    UNKNOWN_FOOD = "unknown_food"
+    DUPLICATE = "duplicate"
+    UNKNOWN_ID = "unknown_id"
+    LAST_SESSION = "last_session"
+    WEEKDAY_TAKEN = "weekday_taken"
+    EMPTY_PLAN = "empty_plan"
+    TOO_LARGE = "too_large"
+
+
+@dataclass(frozen=True)
+class Rejected:
+    error: PlanWriteError
+    # body path of the offending value, e.g. ("sessions", 1, "exercises", 0, "exercise_id")
+    at: tuple[str | int, ...] = ()
+
+
+@dataclass(frozen=True)
+class PlannedExerciseIn:
+    """One planned exercise with final values; `id` names an existing row (13.3 merge)."""
+
+    exercise_id: int
+    sets: int
+    reps: int
+    rest_seconds: int
+    weight: Decimal | None  # None stores NULL (baseline, algorithms.md 6)
+    id: int | None = None
+
+
+@dataclass(frozen=True)
+class CustomSessionIn:
+    day_of_week: int
+    session_name: str
+    exercises: tuple[PlannedExerciseIn, ...]
+
+
+@dataclass(frozen=True)
+class CustomPlanIn:
+    """13.1 with the defaults already applied by the service."""
+
+    plan_name: str
+    goal: Goal
+    experience_level: DifficultyLevel
+    equipment: Equipment
+    sessions: tuple[CustomSessionIn, ...]
 
 
 class TrainingPlanStore(Protocol):
@@ -151,8 +213,140 @@ class TrainingPlanStore(Protocol):
         """The profile's experience level and equipment; None without a profile."""
         ...
 
+    # Own plans and structural edits (13.1, 13.3). Call `lock_user` first. Each write
+    # checks owner and status, then references, and writes nothing when it rejects.
+
+    async def create_custom_draft(self, user_id: int, plan: CustomPlanIn) -> int | Rejected:
+        """The new draft's id (source custom), replacing the previous draft (4.8)."""
+        ...
+
+    async def add_session(
+        self, user_id: int, plan_id: int, day_of_week: int, session_name: str
+    ) -> int | Rejected:
+        """The new, empty session's id."""
+        ...
+
+    async def delete_session(self, user_id: int, session_id: int) -> Rejected | None: ...
+
+    async def rename_session(
+        self, user_id: int, session_id: int, session_name: str
+    ) -> Rejected | None: ...
+
+    async def set_plan_fields(
+        self, user_id: int, plan_id: int, plan_name: str, goal: Goal
+    ) -> Rejected | None: ...
+
+    async def replace_session_exercises(
+        self, user_id: int, session_id: int, entries: Sequence[PlannedExerciseIn]
+    ) -> Rejected | None:
+        """The session's whole list, merged by id (13.3)."""
+        ...
+
+    async def renumber_sessions(self, plan_id: int) -> None:
+        """`num_training_days`, `session_order` and `estimated_duration` from the rows,
+        after a move (`set_weekday`) or a `set_session_exercise`."""
+        ...
+
 
 TrainingPlanUnitOfWork = Callable[[], AbstractAsyncContextManager[TrainingPlanStore]]
+
+
+# ---------------------------------------------------------------- own plan requests
+
+
+@dataclass(frozen=True)
+class ExerciseEdit:
+    """An entry of `PUT /training-sessions/{id}/exercises`. `weight_given` is False when
+    the request left `planned_weight` out: an entry with an id then keeps the stored
+    weight (api-rules.md "Own plans")."""
+
+    exercise_id: int
+    sets: int
+    reps: int
+    rest_seconds: int
+    weight: Decimal | None
+    weight_given: bool
+    id: int | None = None
+
+
+@dataclass(frozen=True)
+class OwnSessionRequest:
+    day_of_week: int
+    session_name: str | None  # None: "Day <k>", k = its session_order (13.1)
+    exercises: tuple[PlannedExerciseIn, ...]
+
+
+@dataclass(frozen=True)
+class OwnPlanRequest:
+    """13.1 as sent; None fields take the defaults."""
+
+    plan_name: str | None
+    goal: Goal | None
+    experience_level: DifficultyLevel | None
+    equipment: Equipment | None
+    sessions: tuple[OwnSessionRequest, ...]
+
+
+_REJECTED_STATUS = {
+    PlanWriteError.NOT_FOUND: 404,
+    PlanWriteError.ARCHIVED: 409,
+    PlanWriteError.LAST_SESSION: 409,
+    PlanWriteError.WEEKDAY_TAKEN: 409,
+}
+_REJECTED_MESSAGES = {
+    PlanWriteError.NOT_FOUND: "Not found",
+    PlanWriteError.ARCHIVED: "The plan is archived",
+    PlanWriteError.LAST_SESSION: "The plan's last session cannot be deleted",
+    PlanWriteError.WEEKDAY_TAKEN: "Another session of the plan is on that weekday",
+    PlanWriteError.UNKNOWN_EXERCISE: "No such exercise",
+    PlanWriteError.UNKNOWN_FOOD: "No such food",
+    PlanWriteError.DUPLICATE: "Listed twice",
+    PlanWriteError.UNKNOWN_ID: "Not a row of this session or day",
+    PlanWriteError.EMPTY_PLAN: "A session of an active plan needs at least one exercise",
+    PlanWriteError.TOO_LARGE: "The meal's protein, fat or carbs exceed 9999.99 g",
+}
+
+
+def field_path(at: Sequence[str | int], prefix: str = "body") -> str:
+    """The dotted `details[].field` of api-rules.md Conventions: body.sessions.1.day_of_week."""
+    return ".".join([prefix, *(str(part) for part in at)])
+
+
+def rejected_error(rejected: Rejected, prefix: str = "body") -> AppError:
+    """`PlanWriteError` to the API error: NOT_FOUND 404; ARCHIVED, LAST_SESSION,
+    WEEKDAY_TAKEN 409 `conflict`; the rest 422 `validation_error` with the value as
+    `details[].code` on the body path of `Rejected.at`."""
+    error = rejected.error
+    message = _REJECTED_MESSAGES[error]
+    status = _REJECTED_STATUS.get(error, 422)
+    if status == 404:
+        return AppError(404, ErrorCode.NOT_FOUND, message)
+    if status == 409:
+        details = (
+            [{"field": field_path(rejected.at, prefix), "code": "conflict", "message": message}]
+            if rejected.at
+            else []
+        )
+        return AppError(409, ErrorCode.CONFLICT, message, details)
+    detail = {"field": field_path(rejected.at, prefix), "code": error.value, "message": message}
+    return AppError(422, ErrorCode.VALIDATION_ERROR, message, [detail])
+
+
+def missing_fields(names: Sequence[str], message: str) -> AppError:
+    """422 with one `missing` detail per field, as Pydantic reports a missing field."""
+    details: list[dict[str, Any]] = [
+        {"field": field_path((name,)), "code": "missing", "message": message} for name in names
+    ]
+    return AppError(422, ErrorCode.VALIDATION_ERROR, message, details)
+
+
+def _days(n: int) -> str:
+    return f"{n} day" if n == 1 else f"{n} days"
+
+
+def _session_number(day_of_week: int, weekdays: Sequence[int]) -> int:
+    """The `session_order` a session on `day_of_week` gets among `weekdays` (13.1)."""
+    return sorted(set(weekdays)).index(day_of_week) + 1
 
 
 SWAP_MESSAGES = {
@@ -181,8 +375,7 @@ class TrainingPlanService:
                     request.experience_level,
                     request.equipment,
                     await store.active_injuries(user_id),
-                    # TODO(questions.md [B-29] custom-exercise-generator): proposed default,
-                    # the generator plans library exercises only
+                    # D28: the generator plans library exercises only
                     await store.catalogue(user_id, include_custom=False),
                 )
             except InsufficientExercisesError as error:
@@ -214,7 +407,8 @@ class TrainingPlanService:
     async def accept(
         self, user_id: int, plan_id: int, start: date | None, timezone: str, now: datetime
     ) -> PlanView:
-        """4.8: only a draft; archives the active plan; end = start + 56 days."""
+        """4.8: only a draft; archives the active plan; end = start + 56 days. A session
+        without exercises is 422 `empty_plan` (13.1)."""
         async with self._unit_of_work() as store:
             await store.lock_user(user_id)
             plan = await store.get_plan(user_id, plan_id)
@@ -222,6 +416,23 @@ class TrainingPlanService:
                 raise AppError(404, ErrorCode.NOT_FOUND, "Not found")
             if plan.status != "draft":
                 raise AppError(409, ErrorCode.CONFLICT, f"The plan is {plan.status}, not a draft")
+            empty = [i for i, s in enumerate(plan.sessions) if not s.exercises]
+            if empty:
+                message = "Every session needs at least one exercise"
+                raise AppError(
+                    422,
+                    ErrorCode.VALIDATION_ERROR,
+                    message,
+                    [
+                        {
+                            # the stored plan's path: accept has no such body field
+                            "field": f"sessions.{i}.exercises",
+                            "code": PlanWriteError.EMPTY_PLAN.value,
+                            "message": message,
+                        }
+                        for i in empty
+                    ],
+                )
             start = start or now.astimezone(ZoneInfo(timezone)).date()
             await store.activate(user_id, plan_id, start, start + timedelta(PLAN_DURATION_DAYS))
             return await store.get_plan(user_id, plan_id)
@@ -255,8 +466,9 @@ class TrainingPlanService:
         """api-rules.md "Plans": sets, reps, rest and weight of a draft or active plan; an
         archived plan is 409."""
         async with self._unit_of_work() as store:
-            await self._editable(store, user_id, session_exercise_id)
+            context = await self._editable(store, user_id, session_exercise_id)
             await store.set_session_exercise(session_exercise_id, changes)
+            await store.renumber_sessions(context.plan_id)  # 13.1: the session's duration
             return await store.session_exercise(session_exercise_id)
 
     async def swap(
@@ -315,29 +527,148 @@ class TrainingPlanService:
             raise AppError(409, ErrorCode.CONFLICT, "The plan is archived")
         return context
 
-    async def move_session(self, user_id: int, session_id: int, day_of_week: int) -> SessionView:
-        """api-rules.md "Plans": a weekday already used in the plan is 409; an archived plan
-        cannot change (409, as for its exercises; questions.md, B-14)."""
+    async def update_session(
+        self,
+        user_id: int,
+        session_id: int,
+        *,
+        day_of_week: int | None = None,
+        session_name: str | None = None,
+    ) -> SessionView:
+        """api-rules.md "Plans" and "Own plans": move and/or rename a session. A weekday
+        already used in the plan is 409, and so is an archived plan (questions.md, B-14);
+        a move recomputes `session_order` in weekday order (13.3)."""
         async with self._unit_of_work() as store:
+            await store.lock_user(user_id)
             found = await store.lock_session(user_id, session_id)
             if found is None:
                 raise AppError(404, ErrorCode.NOT_FOUND, "Not found")
             plan_id, status = found
             if status == "archived":
                 raise AppError(409, ErrorCode.CONFLICT, "The plan is archived")
-            if await store.weekday_taken(plan_id, session_id, day_of_week):
-                raise AppError(
-                    409,
-                    ErrorCode.CONFLICT,
-                    "Another session of the plan is on that weekday",
-                    [
-                        {
-                            "field": "body.day_of_week",
-                            "code": "conflict",
-                            "message": "Another session of the plan is on that weekday",
-                        }
-                    ],
-                )
-            await store.set_weekday(session_id, day_of_week)
+            if day_of_week is not None:
+                if await store.weekday_taken(plan_id, session_id, day_of_week):
+                    raise rejected_error(Rejected(PlanWriteError.WEEKDAY_TAKEN, ("day_of_week",)))
+                await store.set_weekday(session_id, day_of_week)
+                await store.renumber_sessions(plan_id)
+            if session_name is not None and (
+                rejected := await store.rename_session(user_id, session_id, session_name)
+            ):
+                raise rejected_error(rejected)
             plan = await store.get_plan(user_id, plan_id)
         return next(s for s in plan.sessions if s.id == session_id)
+
+    # ------------------------------------------------------------ own plans (13.1, 13.3)
+
+    async def create_custom(
+        self, user_id: int, request: OwnPlanRequest, profile_goal: Goal | None
+    ) -> PlanView:
+        """13.1: stored as a draft with source custom, replacing the previous draft.
+        `profile_goal` is the profile's goal (None without a profile); level and equipment
+        default from the profile as well. Without a profile each missing one is 422."""
+        async with self._unit_of_work() as store:
+            await store.lock_user(user_id)
+            level, equipment = await store.profile_limits(user_id) or (None, None)
+            values = {
+                "goal": request.goal or profile_goal,
+                "experience_level": request.experience_level or level,
+                "equipment": request.equipment or equipment,
+            }
+            missing = [name for name, value in values.items() if value is None]
+            if missing:
+                raise missing_fields(missing, "Required without a profile")
+            weekdays = [s.day_of_week for s in request.sessions]
+            plan = CustomPlanIn(
+                plan_name=request.plan_name or f"Custom, {_days(len(weekdays))} per week",
+                goal=values["goal"],
+                experience_level=values["experience_level"],
+                equipment=values["equipment"],
+                sessions=tuple(
+                    CustomSessionIn(
+                        day_of_week=s.day_of_week,
+                        # a repeated weekday is rejected by the store (DUPLICATE)
+                        session_name=s.session_name
+                        or f"Day {_session_number(s.day_of_week, weekdays)}",
+                        exercises=s.exercises,
+                    )
+                    for s in request.sessions
+                ),
+            )
+            created = await store.create_custom_draft(user_id, plan)
+            if isinstance(created, Rejected):
+                raise rejected_error(created)
+            return await store.get_plan(user_id, created)
+
+    async def update_plan(
+        self, user_id: int, plan_id: int, *, plan_name: str | None, goal: Goal | None
+    ) -> PlanView:
+        """13.3: name and goal of a draft or active plan; archived is 409."""
+        async with self._unit_of_work() as store:
+            await store.lock_user(user_id)
+            plan = await store.get_plan(user_id, plan_id)
+            if plan is None:
+                raise AppError(404, ErrorCode.NOT_FOUND, "Not found")
+            if rejected := await store.set_plan_fields(
+                user_id, plan_id, plan_name or plan.plan_name, goal or Goal(plan.goal)
+            ):
+                raise rejected_error(rejected)
+            return await store.get_plan(user_id, plan_id)
+
+    async def add_session(self, user_id: int, plan_id: int, session: OwnSessionRequest) -> PlanView:
+        """13.3 with its exercises in the same transaction, so the session is never empty;
+        a weekday already used in the plan is 409."""
+        async with self._unit_of_work() as store:
+            await store.lock_user(user_id)
+            plan = await store.get_plan(user_id, plan_id)
+            if plan is None:
+                raise AppError(404, ErrorCode.NOT_FOUND, "Not found")
+            weekdays = [s.day_of_week for s in plan.sessions] + [session.day_of_week]
+            name = session.session_name or f"Day {_session_number(session.day_of_week, weekdays)}"
+            added = await store.add_session(user_id, plan_id, session.day_of_week, name)
+            if isinstance(added, Rejected):
+                raise rejected_error(added)
+            # a rejection raises, and the unit of work rolls the new session back
+            if rejected := await store.replace_session_exercises(user_id, added, session.exercises):
+                raise rejected_error(rejected)
+            return await store.get_plan(user_id, plan_id)
+
+    async def delete_session(self, user_id: int, session_id: int) -> None:
+        """13.3: the plan's last session is 409."""
+        async with self._unit_of_work() as store:
+            await store.lock_user(user_id)
+            if rejected := await store.delete_session(user_id, session_id):
+                raise rejected_error(rejected)
+
+    async def replace_exercises(
+        self, user_id: int, session_id: int, entries: Sequence[ExerciseEdit]
+    ) -> PlanView:
+        """13.3: the session's whole list, merged by id. An entry with an id that left out
+        `planned_weight` keeps the stored weight (api-rules.md "Own plans")."""
+        async with self._unit_of_work() as store:
+            await store.lock_user(user_id)
+            found = await store.lock_session(user_id, session_id)
+            if found is None:
+                raise AppError(404, ErrorCode.NOT_FOUND, "Not found")
+            plan_id, _ = found
+            plan = await store.get_plan(user_id, plan_id)
+            stored = {
+                e.id: e.planned_weight
+                for s in plan.sessions
+                if s.id == session_id
+                for e in s.exercises
+            }
+            planned = [
+                PlannedExerciseIn(
+                    exercise_id=e.exercise_id,
+                    sets=e.sets,
+                    reps=e.reps,
+                    rest_seconds=e.rest_seconds,
+                    # an id of another session finds no weight; the store rejects it (UNKNOWN_ID)
+                    weight=e.weight if e.weight_given or e.id is None else stored.get(e.id),
+                    id=e.id,
+                )
+                for e in entries
+            ]
+            if rejected := await store.replace_session_exercises(user_id, session_id, planned):
+                raise rejected_error(rejected)
+            return await store.get_plan(user_id, plan_id)

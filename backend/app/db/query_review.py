@@ -2,10 +2,12 @@
 NFR-PERF, NFR-SCALE, NFR-OFF).
 
 Calls the real repository methods (REVIEWS) for one user inside one transaction that is
-rolled back at the end, so nothing is kept. A before_cursor_execute listener on the
-connection captures every SELECT the methods send, exactly as sent to the driver (SQL and
-parameters, no copies of the queries), and each one runs again as
-EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) in the same transaction.
+rolled back at the end, so nothing is kept. Two reviews run a write (the merges of own
+plans, DB-17) with an unchanged list, for the reads it sends; their savepoint is
+discarded. A before_cursor_execute listener on the connection captures every SELECT the
+methods send, exactly as sent to the driver (SQL and parameters, no copies of the
+queries), and each one runs again as EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) in the same
+transaction.
 
 With --no-seqscan the transaction starts with SET LOCAL enable_seqscan = off. At a small
 volume the planner prefers a Seq Scan on a small table even when an index fits; with
@@ -48,6 +50,7 @@ from sqlalchemy.ext.asyncio import (
 from app.db.enums import DifficultyLevel, EquipmentType, PlanStatus
 from app.db.models import (
     AppUser,
+    DietPlan,
     NutritionLog,
     PersonalRecord,
     TrainingPlan,
@@ -76,6 +79,9 @@ from app.db.repositories.sync import (
 from app.db.repositories.training_plans import SqlTrainingPlanStore
 from app.db.repositories.workouts import SqlWorkoutStore
 from app.db.session import database_url
+from app.domain.constants import MealType
+from app.services.diet_plans import MealItemIn, PlannedMealIn
+from app.services.training_plans import PlannedExerciseIn
 
 # Tables that grow with users and time. The reference tables (exercise and its links,
 # muscle_group, food_item and its links, allergen, injury_type and its exclusions) are
@@ -122,6 +128,7 @@ class Context:
     today: date
     now: datetime
     active_session_ids: tuple[int, ...]
+    active_diet_plan_id: int | None
     workout_id: int | None
     exercise_id: int | None
     nutrition_log_id: int | None
@@ -171,6 +178,41 @@ class Review:
 
 def _ago(c: Context, days: int) -> date:
     return c.today - timedelta(days=days)
+
+
+async def _unchanged_session(s: Stores, c: Context) -> None:
+    """DB-17, 13.3: the first active session merged with its own list, so every read the
+    write sends runs (the review's savepoint is discarded, nothing stays)."""
+    plan = await s.training_plans.get_active(c.user_id)
+    session = plan.sessions[0]
+    entries = [
+        PlannedExerciseIn(
+            e.exercise_id, e.planned_sets, e.planned_reps, e.rest_seconds, e.planned_weight, e.id
+        )
+        for e in session.exercises
+    ]
+    rejected = await s.training_plans.replace_session_exercises(c.user_id, session.id, entries)
+    if rejected is not None:
+        raise RuntimeError(f"the unchanged merge was rejected: {rejected}")
+
+
+async def _unchanged_day(s: Stores, c: Context) -> None:
+    """DB-17, 13.3: day 1 of the active diet plan merged with its own meals."""
+    plan = await s.diet_plans.get_active(c.user_id)
+    meals = [
+        PlannedMealIn(
+            m.day_index,
+            MealType(m.meal_type),
+            m.planned_time,
+            tuple(MealItemIn(i.food_item_id, i.grams) for i in m.items),
+            m.id,
+        )
+        for m in plan.meals
+        if m.day_index == 1
+    ]
+    rejected = await s.diet_plans.replace_day_meals(c.user_id, plan.id, 1, meals)
+    if rejected is not None:
+        raise RuntimeError(f"the unchanged merge was rejected: {rejected}")
 
 
 REVIEWS: tuple[Review, ...] = (
@@ -241,6 +283,17 @@ REVIEWS: tuple[Review, ...] = (
     Review("diet_plans.user_allergens", lambda s, c: s.diet_plans.user_allergens(c.user_id)),
     Review("diet_plans.excluded_foods", lambda s, c: s.diet_plans.excluded_foods(c.user_id)),
     Review("diet_plans.get_active", lambda s, c: s.diet_plans.get_active(c.user_id)),
+    # own plans and structural edits (DB-17): the reads of the two merges by id
+    Review(
+        "training_plans.replace_session_exercises(unchanged)",
+        _unchanged_session,
+        needs=("active_session_ids",),
+    ),
+    Review(
+        "diet_plans.replace_day_meals(unchanged)",
+        _unchanged_day,
+        needs=("active_diet_plan_id",),
+    ),
     Review(
         "library.eligible_exercises",
         lambda s, c: s.library.eligible_exercises(c.user_id, level=c.level, equipment=c.equipment),
@@ -320,6 +373,9 @@ async def load_context(conn: AsyncConnection, user_id: int, now: datetime | None
             .order_by(TrainingSession.id)
         )
     ).scalars()
+    active_diet_plan_id = await conn.scalar(
+        select(DietPlan.id).where(DietPlan.user_id == user_id, DietPlan.status == PlanStatus.ACTIVE)
+    )
     workout_id = await conn.scalar(
         select(WorkoutLog.id)
         .where(WorkoutLog.user_id == user_id, WorkoutLog.deleted_at.is_(None))
@@ -357,6 +413,7 @@ async def load_context(conn: AsyncConnection, user_id: int, now: datetime | None
         today=now.astimezone(ZoneInfo(timezone)).date(),
         now=now,
         active_session_ids=tuple(sessions),
+        active_diet_plan_id=active_diet_plan_id,
         workout_id=workout_id,
         exercise_id=exercise_id,
         nutrition_log_id=nutrition_log_id,

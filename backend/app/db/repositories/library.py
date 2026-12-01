@@ -257,7 +257,7 @@ class SqlLibraryRepository:
         already in the session). The generator sorts by its own rule (4.6) and reads
         `SqlTrainingPlanStore.catalogue` instead.
         """
-        query = select(Exercise).where(visible_to(user_id), ~_excluded_by_injury(user_id))
+        query = select(Exercise).where(visible_to(user_id), ~excluded_by_injury(user_id))
         if level is not None:
             query = query.where(Exercise.difficulty_level <= level)  # enum order
         if equipment is not None:
@@ -341,24 +341,34 @@ async def lock_visible_exercises(
     after which this read finds no row and the write answers "not found").
     """
     ids = set(exercise_ids)
+    return await lock_visible_exercise_ids(session, user_id, ids) == ids
+
+
+async def lock_visible_exercise_ids(
+    session: AsyncSession, user_id: int, exercise_ids: Collection[int]
+) -> set[int]:
+    """The ids among `exercise_ids` that are visible to the user, locked as in
+    `lock_visible_exercises`; for writes that name the first invisible one (13.1)."""
+    ids = set(exercise_ids)
     if not ids:
-        return True
+        return set()
     found = await session.scalars(
         select(Exercise.id)
         .where(Exercise.id.in_(ids), visible_to(user_id))
         .order_by(Exercise.id)
         .with_for_update(read=True, key_share=True)
     )
-    return set(found) == ids
+    return set(found)
 
 
 # ---------------------------------------------------------------- helpers
 
 
-def _excluded_by_injury(user_id: int) -> ColumnElement[bool]:
+def excluded_by_injury(user_id: int) -> ColumnElement[bool]:
     """4.3: an active injury of the user excludes the exercise when (1) the injury type
     lists it, (2) its primary group is the affected group, or (3) the injury is moderate
-    or severe and the affected group is one of its secondary groups.
+    or severe and the affected group is one of its secondary groups. Eligibility filters
+    on it; a plan view selects it as `injury_warning` (algorithms.md 13.1).
 
     TODO(questions.md [B-29] custom-exercise-injuries): a custom exercise has no
     `injury_type_excluded_exercise` rows, so rule 1 never matches it; rules 2 and 3 work

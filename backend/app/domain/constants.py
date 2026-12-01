@@ -91,6 +91,24 @@ RECOGNITION_LOW_CONFIDENCE = 0.30  # low_confidence when confidence < this value
 PLAN_DURATION_DAYS = 56
 WEIGHT_STEP_KG = Decimal("2.5")
 
+# "Own plans" (FR-P11, P12, P16; 13)
+OWN_SESSIONS_MIN, OWN_SESSIONS_MAX = 1, 7
+OWN_EXERCISES_MAX = 15  # per session; at least 1 to accept
+OWN_SETS_MIN, OWN_SETS_MAX = 1, 10
+OWN_REPS_MIN, OWN_REPS_MAX = 1, 100
+OWN_REST_SECONDS_MIN, OWN_REST_SECONDS_MAX = 0, 600
+OWN_WEIGHT_KG_MIN, OWN_WEIGHT_KG_MAX = Decimal("0"), Decimal("999.99")
+OWN_MEAL_ITEMS_MIN, OWN_MEAL_ITEMS_MAX = 1, 10
+OWN_ITEM_GRAMS_MIN, OWN_ITEM_GRAMS_MAX = Decimal("1"), Decimal("2000")
+OWN_PLAN_NAME_MAX = 45
+OWN_SESSION_NAME_MAX = 30
+
+# "Own targets" (FR-P12; 13.2)
+OWN_KCAL_MIN, OWN_KCAL_MAX = 1000, 6000
+OWN_MACRO_G_MIN, OWN_MACRO_G_MAX = Decimal("0"), Decimal("600")
+MACROS_MISMATCH_SHARE = Decimal("0.10")  # |4P + 4C + 9F - kcal| <= max(10 % of kcal, 50 kcal)
+MACROS_MISMATCH_MIN_KCAL = Decimal("50")
+
 # --- Section 1: BMR sex constant (Mifflin-St Jeor) -------------------------
 BMR_SEX_CONSTANT = {
     Sex.MALE: Decimal("5"),
@@ -104,6 +122,8 @@ KCAL_FLOOR = {
     Sex.FEMALE: 1200,
     Sex.OTHER: 1200,
 }
+KCAL_FLOOR_NO_PROFILE = 1200  # 13.2: the recommended minimum without a profile
+BELOW_RECOMMENDED_MINIMUM = "below_recommended_minimum"  # 13.2 diet plan warning code
 PROTEIN_MAX_KCAL_SHARE = Decimal("0.35")
 KCAL_PER_G_PROTEIN = Decimal("4")
 KCAL_PER_G_CARBS = Decimal("4")

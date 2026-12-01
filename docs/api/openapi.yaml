@@ -34,9 +34,9 @@ tags:
   - name: library
     description: FR-P8, FR-A1
   - name: training
-    description: FR-P1, FR-P2, FR-P3, FR-P7, FR-A1
+    description: FR-P1, FR-P2, FR-P3, FR-P7, FR-P11, FR-P16, FR-A1
   - name: diet
-    description: FR-P4, FR-P5, FR-P6, FR-P7
+    description: FR-P4, FR-P5, FR-P6, FR-P7, FR-P12, FR-P16
   - name: schedule
     description: FR-P9, FR-R7
   - name: workouts
@@ -720,6 +720,33 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
 
   # ---------------------------------------------------------------- training
+  /training-plans:
+    post:
+      tags: [training]
+      operationId: createTrainingPlan
+      summary: Create an own training plan as a draft (FR-P11)
+      description: |
+        The whole plan in one request (algorithms.md 13.1). Stored as a draft with `source`
+        custom, replacing any existing draft. Defaults: name `"Custom, <n> day(s) per week"`,
+        goal, level and equipment from the profile (without a profile each missing one is 422
+        on its field), session name `"Day <k>"`. 422 `validation_error` with `details[].code`
+        `unknown_exercise` (not visible to the user) or `duplicate` (a weekday used twice, an
+        exercise twice in a session); `details[].field` is the body path, for example
+        `body.sessions.1.exercises.0.exercise_id`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateTrainingPlanRequest" }
+      responses:
+        "201":
+          description: Draft plan
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TrainingPlan" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
   /training-plans/generate:
     post:
       tags: [training]
@@ -774,6 +801,57 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/ValidationError" }
+    patch:
+      tags: [training]
+      operationId: updateTrainingPlan
+      summary: Rename a plan or change its goal (FR-P16)
+      description: |
+        On a draft or active plan of either `source`; an archived plan is 409. At least one
+        field; a field that is sent may not be null.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TrainingPlanPatch" }
+      responses:
+        "200":
+          description: The whole plan
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TrainingPlan" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /training-plans/{plan_id}/sessions:
+    parameters:
+      - $ref: "#/components/parameters/PlanId"
+    post:
+      tags: [training]
+      operationId: addTrainingSession
+      summary: Add a session with its exercises (FR-P16)
+      description: |
+        On a draft or active plan of either `source` (algorithms.md 13.3). The session is
+        stored with its exercises in one step, so it is never empty; `session_order` is
+        recomputed in weekday order. 409 `conflict` for an archived plan or a weekday already
+        used in the plan. 422 `validation_error` with `details[].code` `unknown_exercise` or
+        `duplicate` on the body path. Default name `"Day <k>"`, k = its `session_order`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PlannedSessionInput" }
+      responses:
+        "201":
+          description: The whole plan
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TrainingPlan" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
 
   /training-plans/{plan_id}/accept:
     parameters:
@@ -782,6 +860,9 @@ paths:
       tags: [training]
       operationId: acceptTrainingPlan
       summary: Accept a draft; archives the previous active plan (FR-P7)
+      description: |
+        A plan with a session without exercises is 422 `validation_error` with
+        `details[].code` `empty_plan` on `sessions.<i>.exercises` (algorithms.md 13.1).
       requestBody:
         required: false
         content:
@@ -804,8 +885,12 @@ paths:
     patch:
       tags: [schedule]
       operationId: updateTrainingSession
-      summary: Move a session to another weekday (FR-P9)
-      description: A weekday already used by another session of the plan is 409.
+      summary: Move or rename a session (FR-P9, FR-P16)
+      description: |
+        At least one field; a field that is sent may not be null. A weekday already used by
+        another session of the plan is 409, and so is a session of an archived plan. A move
+        recomputes the plan's `session_order` in weekday order (algorithms.md 13.3). Answers
+        the session alone (unlike the other structural edits), as before B-30.
       requestBody:
         required: true
         content:
@@ -821,6 +906,51 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      tags: [training]
+      operationId: deleteTrainingSession
+      summary: Delete a session (FR-P16)
+      description: |
+        On a draft or active plan of either `source`. Its planned exercises and their
+        adjustments go with it; logged workouts keep their sets and lose the link
+        (algorithms.md 13.3). 409 for the plan's last session and for an archived plan.
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /training-sessions/{training_session_id}/exercises:
+    parameters:
+      - $ref: "#/components/parameters/TrainingSessionId"
+    put:
+      tags: [training]
+      operationId: replaceSessionExercises
+      summary: Replace a session's exercise list, merged by id (FR-P16)
+      description: |
+        The whole list in order (algorithms.md 13.3): an entry with an `id` updates that
+        planned exercise and keeps its id, an entry without one creates a row, a row missing
+        from the list is deleted. An entry with an `id` that leaves out `planned_weight` keeps
+        the stored weight; an explicit null clears it; a new entry without a weight is null.
+        Changing `exercise_id` in place clears `original_exercise_id`. 409 for an archived
+        plan. 422 `validation_error` with `details[].code` `unknown_id` (an id of another
+        session), `unknown_exercise` or `duplicate` on the body path.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SessionExercisesInput" }
+      responses:
+        "200":
+          description: The whole plan
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TrainingPlan" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
 
   /session-exercises/{session_exercise_id}:
     parameters:
@@ -829,7 +959,9 @@ paths:
       tags: [training]
       operationId: updateSessionExercise
       summary: Edit sets, reps, rest or weight of a planned exercise (FR-A1)
-      description: Allowed on a draft or active plan; an archived plan is 409.
+      description: |
+        Allowed on a draft or active plan; an archived plan is 409. The session's
+        `estimated_duration` is recomputed (algorithms.md 13.1).
       requestBody:
         required: true
         content:
@@ -891,6 +1023,38 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
 
+  /diet-plans:
+    post:
+      tags: [diet]
+      operationId: createDietPlan
+      summary: Create own targets and an own diet plan as a draft (FR-P12)
+      description: |
+        Algorithms.md 13.2. Stored as a draft with `source` custom, replacing any existing
+        draft; no meals is valid (targets only). Without macros they are split from
+        `daily_cal_goal` (section 2 steps 2–4, the profile's weight and the plan's goal);
+        without a profile the macros are required (422 on each of them). Macros given must
+        match the kcal: 422 `validation_error` with `details[].code` `macros_mismatch`.
+        `planned_time` defaults to the algorithms.md 5.1 slot of the meal type for
+        `meals_per_day` (the k-th meal of a type gets its k-th slot); a type without a slot
+        in that row takes the 5-meal row's slot, and a type used more often than it has
+        slots takes its last one. More meals on a day than `meals_per_day` is 422
+        `too_long` on `body.meals.<i>`. Other `details[].code` values: `unknown_food`,
+        `duplicate` (a food twice in a meal), `too_large` (a meal's totals above 9999.99).
+        A goal below the recommended minimum is stored and reported in `warnings`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateDietPlanRequest" }
+      responses:
+        "201":
+          description: Draft plan
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DietPlan" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
   /diet-plans/generate:
     post:
       tags: [diet]
@@ -943,6 +1107,65 @@ paths:
               schema: { $ref: "#/components/schemas/DietPlan" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    patch:
+      tags: [diet]
+      operationId: updateDietPlan
+      summary: Change name, goal or targets (FR-P16)
+      description: |
+        On a draft or active plan of either `source`; an archived plan is 409. At least one
+        field; a field that is sent may not be null. The macros are sent all three or none.
+        `daily_cal_goal` without macros splits them again (algorithms.md 13.2; without a
+        profile, 422 on each macro); macros without `daily_cal_goal` are checked against the
+        stored one. A mismatch is 422 `validation_error` with `details[].code`
+        `macros_mismatch`. Planned meals are not changed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DietPlanPatch" }
+      responses:
+        "200":
+          description: The whole plan
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DietPlan" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+
+  /diet-plans/{plan_id}/days/{day_index}:
+    parameters:
+      - $ref: "#/components/parameters/PlanId"
+      - $ref: "#/components/parameters/DayIndex"
+    put:
+      tags: [diet]
+      operationId: replaceDietDay
+      summary: Replace the meals of one day, merged by id (FR-P16)
+      description: |
+        The whole day in order (algorithms.md 13.3): a meal with an `id` updates that meal and
+        keeps its id, a meal without one creates a row, a meal missing from the list is
+        deleted (nutrition logs keep their items and lose the link). A meal's items are
+        replaced as a whole. An empty list clears the day. `planned_time` defaults as in
+        `POST /diet-plans`; more meals than the plan's `meals_per_day` is 422 `too_long` on
+        `body.meals`. 409 for an archived plan. 422 `validation_error` with `details[].code`
+        `unknown_id` (an id of another day or plan), `unknown_food`, `duplicate` or
+        `too_large` on the body path.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DietDayInput" }
+      responses:
+        "200":
+          description: The whole plan
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DietPlan" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/ValidationError" }
 
   /diet-plans/{plan_id}/accept:
@@ -1716,6 +1939,12 @@ components:
       in: path
       required: true
       schema: { type: integer, minimum: 1 }
+    DayIndex:
+      name: day_index
+      in: path
+      required: true
+      description: Day of the 7-day diet plan (algorithms.md 5.1)
+      schema: { type: integer, minimum: 1, maximum: 7 }
     WorkoutId:
       name: workout_id
       in: path
@@ -2213,9 +2442,13 @@ components:
           type: [string, "null"]
           format: date
           description: Absent or null = today in the user's time zone; end date = start + 56 days
+    PlanSource:
+      type: string
+      description: "`custom` = built by the user (FR-P11, FR-P12); never changes"
+      enum: [generated, custom]
     SessionExercise:
       type: object
-      required: [id, exercise_id, exercise_name, sort_order, planned_sets, planned_reps, planned_weight, rest_seconds, original_exercise_id]
+      required: [id, exercise_id, exercise_name, sort_order, planned_sets, planned_reps, planned_weight, rest_seconds, original_exercise_id, injury_warning]
       properties:
         id: { type: integer }
         exercise_id: { type: integer }
@@ -2229,6 +2462,9 @@ components:
           description: kg; null until the baseline workout (algorithms.md 6)
         rest_seconds: { type: integer, minimum: 0 }
         original_exercise_id: { type: [integer, "null"], description: "The planned exercise when this one was swapped in (algorithms.md 4.9)" }
+        injury_warning:
+          type: boolean
+          description: "The exercise would be excluded by an active injury of the user (algorithms.md 4.3); computed at read time, never blocks (13.1)"
     TrainingSession:
       type: object
       required: [id, session_order, session_name, day_of_week, estimated_duration, exercises]
@@ -2243,10 +2479,11 @@ components:
           items: { $ref: "#/components/schemas/SessionExercise" }
     TrainingPlan:
       type: object
-      required: [id, plan_name, goal, num_training_days, experience_level, equipment, generated_at, status, skipped_muscle_groups, sessions]
+      required: [id, plan_name, goal, num_training_days, experience_level, equipment, generated_at, status, source, skipped_muscle_groups, sessions]
       properties:
         id: { type: integer }
         plan_name: { type: string, maxLength: 45 }
+        source: { $ref: "#/components/schemas/PlanSource" }
         goal: { $ref: "#/components/schemas/Goal" }
         num_training_days: { type: integer }
         experience_level: { $ref: "#/components/schemas/DifficultyLevel" }
@@ -2265,16 +2502,87 @@ components:
     SessionExercisePatch:
       type: object
       minProperties: 1
+      description: Ranges of algorithms.md 0 "Own plans", for plans of either source
       properties:
-        planned_sets: { type: integer, minimum: 1 }
-        planned_reps: { type: integer, minimum: 1 }
+        planned_sets: { type: integer, minimum: 1, maximum: 10 }
+        planned_reps: { type: integer, minimum: 1, maximum: 100 }
         planned_weight: { type: number, minimum: 0, maximum: 999.99, description: kg }
-        rest_seconds: { type: integer, minimum: 0 }
+        rest_seconds: { type: integer, minimum: 0, maximum: 600 }
     TrainingSessionPatch:
       type: object
-      required: [day_of_week]
+      minProperties: 1
       properties:
         day_of_week: { type: integer, minimum: 1, maximum: 7, description: "1 = Monday" }
+        session_name: { type: string, minLength: 1, maxLength: 30, description: Trimmed }
+    TrainingPlanPatch:
+      type: object
+      minProperties: 1
+      properties:
+        plan_name: { type: string, minLength: 1, maxLength: 45, description: Trimmed }
+        goal: { $ref: "#/components/schemas/Goal" }
+    PlannedExerciseInput:
+      type: object
+      required: [exercise_id, planned_sets, planned_reps, rest_seconds]
+      properties:
+        exercise_id: { type: integer, minimum: 1, description: "A library exercise or the user's own (D26)" }
+        planned_sets: { type: integer, minimum: 1, maximum: 10 }
+        planned_reps: { type: integer, minimum: 1, maximum: 100 }
+        rest_seconds: { type: integer, minimum: 0, maximum: 600 }
+        planned_weight:
+          type: number
+          minimum: 0
+          maximum: 999.99
+          description: kg; left out = null, the baseline workout sets it (algorithms.md 6)
+    PlannedSessionInput:
+      type: object
+      required: [day_of_week, exercises]
+      properties:
+        session_name: { type: string, minLength: 1, maxLength: 30, description: 'Trimmed; default "Day <k>", k = its session_order' }
+        day_of_week: { type: integer, minimum: 1, maximum: 7, description: "1 = Monday" }
+        exercises:
+          type: array
+          minItems: 1
+          maxItems: 15
+          description: In order; each exercise at most once
+          items: { $ref: "#/components/schemas/PlannedExerciseInput" }
+    CreateTrainingPlanRequest:
+      type: object
+      required: [sessions]
+      properties:
+        plan_name: { type: string, minLength: 1, maxLength: 45, description: 'Trimmed; default "Custom, <n> day(s) per week"' }
+        goal: { $ref: "#/components/schemas/Goal" }
+        experience_level: { $ref: "#/components/schemas/DifficultyLevel" }
+        equipment: { $ref: "#/components/schemas/Equipment" }
+        sessions:
+          type: array
+          minItems: 1
+          maxItems: 7
+          description: Each on its own weekday; `session_order` follows the weekday
+          items: { $ref: "#/components/schemas/PlannedSessionInput" }
+    SessionExerciseMergeInput:
+      type: object
+      required: [exercise_id, planned_sets, planned_reps, rest_seconds]
+      properties:
+        id: { type: integer, minimum: 1, description: "A planned exercise of this session; left out = a new row" }
+        exercise_id: { type: integer, minimum: 1 }
+        planned_sets: { type: integer, minimum: 1, maximum: 10 }
+        planned_reps: { type: integer, minimum: 1, maximum: 100 }
+        rest_seconds: { type: integer, minimum: 0, maximum: 600 }
+        planned_weight:
+          type: [number, "null"]
+          minimum: 0
+          maximum: 999.99
+          description: kg; left out with an `id` = the stored weight, null = cleared
+    SessionExercisesInput:
+      type: object
+      required: [exercises]
+      properties:
+        exercises:
+          type: array
+          minItems: 1
+          maxItems: 15
+          description: The session's whole list in order, merged by id
+          items: { $ref: "#/components/schemas/SessionExerciseMergeInput" }
     SwapRequest:
       type: object
       required: [exercise_id]
@@ -2310,6 +2618,17 @@ components:
         food_item_id: { type: integer }
         name: { type: string }
         grams: { type: number }
+    PlannedMealItem:
+      type: object
+      description: A food of a planned meal
+      required: [food_item_id, name, grams, allergy_warning]
+      properties:
+        food_item_id: { type: integer }
+        name: { type: string }
+        grams: { type: number }
+        allergy_warning:
+          type: boolean
+          description: The food has an allergen of the user; computed at read time, never blocks (algorithms.md 13.2)
     Meal:
       type: object
       required: [id, day_index, meal_type, meal_order, planned_time, planned_cals, planned_protein, planned_fat, planned_carbs, items]
@@ -2329,13 +2648,18 @@ components:
         planned_carbs: { type: number }
         items:
           type: array
-          items: { $ref: "#/components/schemas/MealFoodItem" }
+          items: { $ref: "#/components/schemas/PlannedMealItem" }
     DietPlan:
       type: object
-      required: [id, name, goal, diet_type, meals_per_day, generated_at, daily_cal_goal, protein_goal, fat_goal, carbs_goal, status, meals]
+      required: [id, name, goal, diet_type, meals_per_day, generated_at, daily_cal_goal, protein_goal, fat_goal, carbs_goal, status, source, warnings, meals]
       properties:
         id: { type: integer }
         name: { type: string, maxLength: 45 }
+        source: { $ref: "#/components/schemas/PlanSource" }
+        warnings:
+          type: array
+          description: Computed at read time; empty when nothing applies
+          items: { $ref: "#/components/schemas/PlanWarning" }
         goal: { $ref: "#/components/schemas/Goal" }
         diet_type: { type: string, enum: [omnivore, vegetarian, vegan] }
         meals_per_day: { type: integer, minimum: 3, maximum: 5 }
@@ -2351,6 +2675,85 @@ components:
         meals:
           type: array
           items: { $ref: "#/components/schemas/Meal" }
+    PlanWarning:
+      type: object
+      required: [code, minimum]
+      properties:
+        code:
+          type: string
+          enum: [below_recommended_minimum]
+          description: "`daily_cal_goal` is below the section 2 step 1 floor for the profile's sex (algorithms.md 13.2)"
+        minimum: { type: integer, description: "kcal: 1500 male, 1200 female, other or no profile" }
+    MealItemInput:
+      type: object
+      required: [food_item_id, grams]
+      properties:
+        food_item_id: { type: integer, minimum: 1, description: "An active database food or the user's own (D29)" }
+        grams: { type: number, minimum: 1, maximum: 2000 }
+    PlannedMealInput:
+      type: object
+      required: [day_index, meal_type, items]
+      properties:
+        day_index: { type: integer, minimum: 1, maximum: 7 }
+        meal_type: { $ref: "#/components/schemas/MealType" }
+        planned_time: { type: string, format: time, description: "Default: the algorithms.md 5.1 slot (see POST /diet-plans)" }
+        items:
+          type: array
+          minItems: 1
+          maxItems: 10
+          description: Each food at most once
+          items: { $ref: "#/components/schemas/MealItemInput" }
+    CreateDietPlanRequest:
+      type: object
+      required: [daily_cal_goal]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 45, description: 'Trimmed; default "Custom diet, <kcal> kcal"' }
+        goal: { $ref: "#/components/schemas/Goal" }
+        daily_cal_goal: { type: integer, minimum: 1000, maximum: 6000 }
+        protein_goal: { type: number, minimum: 0, maximum: 600, description: "g; protein, fat and carbs all three or none" }
+        fat_goal: { type: number, minimum: 0, maximum: 600 }
+        carbs_goal: { type: number, minimum: 0, maximum: 600 }
+        meals_per_day: { type: integer, minimum: 3, maximum: 5, default: 3 }
+        diet_type:
+          type: string
+          enum: [omnivore, vegetarian, vegan]
+          default: omnivore
+        meals:
+          type: array
+          default: []
+          description: In order; `meal_order` follows the list within a day
+          items: { $ref: "#/components/schemas/PlannedMealInput" }
+    DietPlanPatch:
+      type: object
+      minProperties: 1
+      properties:
+        name: { type: string, minLength: 1, maxLength: 45, description: Trimmed }
+        goal: { $ref: "#/components/schemas/Goal" }
+        daily_cal_goal: { type: integer, minimum: 1000, maximum: 6000 }
+        protein_goal: { type: number, minimum: 0, maximum: 600 }
+        fat_goal: { type: number, minimum: 0, maximum: 600 }
+        carbs_goal: { type: number, minimum: 0, maximum: 600 }
+    DayMealInput:
+      type: object
+      required: [meal_type, items]
+      properties:
+        id: { type: integer, minimum: 1, description: "A meal of this day; left out = a new meal" }
+        meal_type: { $ref: "#/components/schemas/MealType" }
+        planned_time: { type: string, format: time, description: "Default: the algorithms.md 5.1 slot (see POST /diet-plans)" }
+        items:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items: { $ref: "#/components/schemas/MealItemInput" }
+    DietDayInput:
+      type: object
+      required: [meals]
+      properties:
+        meals:
+          type: array
+          maxItems: 5
+          description: The day's whole list in order, merged by id; empty clears the day
+          items: { $ref: "#/components/schemas/DayMealInput" }
 
     # ------------------------------------------------------------ schedule
     ReminderInput:
