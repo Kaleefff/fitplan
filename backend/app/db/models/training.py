@@ -34,6 +34,7 @@ from app.db.enums import (
     EQUIPMENT_TYPE,
     GOAL_TYPE,
     INJURY_SEVERITY,
+    PLAN_SOURCE,
     PLAN_STATUS,
     AdjustmentReason,
     BodyRegion,
@@ -41,6 +42,7 @@ from app.db.enums import (
     EquipmentType,
     GoalType,
     InjurySeverity,
+    PlanSource,
     PlanStatus,
 )
 
@@ -190,6 +192,8 @@ class TrainingPlan(Base):
     start_date: Mapped[date | None] = mapped_column(Date)
     end_date: Mapped[date | None] = mapped_column(Date)
     status: Mapped[PlanStatus] = mapped_column(PLAN_STATUS, server_default=text("'draft'"))
+    # D28: an own plan (FR-P11) is 'custom'; never changes after creation (13.3)
+    source: Mapped[PlanSource] = mapped_column(PLAN_SOURCE, server_default=text("'generated'"))
 
 
 class TrainingSession(Base):

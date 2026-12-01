@@ -11,7 +11,8 @@ import io
 import logging
 import uuid
 from collections.abc import Iterator
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
+from decimal import Decimal
 
 import pytest
 from fastapi.testclient import TestClient
@@ -44,9 +45,12 @@ from app.db.repositories.users import SqlUserRepository
 from app.db.repositories.workouts import SqlWorkoutUnitOfWork
 from app.db.seed import load
 from app.db.session import create_api_engine, create_sync_engine, database_url
+from app.domain.constants import DietType, DifficultyLevel, Equipment, Goal, MealType
 from app.main import create_app
 from app.services.ai_client import Prediction
+from app.services.diet_plans import CustomDietPlanIn, MealItemIn, PlannedMealIn
 from app.services.repositories import Repositories, sql_repositories
+from app.services.training_plans import CustomPlanIn, CustomSessionIn, PlannedExerciseIn
 from tests.conftest import FakeHealthChecker, make_settings
 from tests.db.conftest import MONGO_TEST_DB, delete_users
 from tests.db.test_repositories import TEST_DB, migrated_db  # noqa: F401  (fixture)
@@ -457,6 +461,54 @@ def _insert_rows_no_code_writes(user_id: int, email: str, exercise_id: int) -> N
         )
 
 
+async def _own_plans(user_id: int, exercise_id: int) -> None:
+    """DB-17: an own training draft holding the user's custom exercise and an own diet
+    draft with one meal, through the stores (their endpoints come with B-30)."""
+    engine = create_async_engine(database_url().set(database=TEST_DB))
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    food = _scalar("SELECT id FROM food_item WHERE lower(name) = 'white rice, cooked'")
+    try:
+        async with SqlTrainingPlanUnitOfWork(sessions)() as store:
+            await store.lock_user(user_id)
+            training = await store.create_custom_draft(
+                user_id,
+                CustomPlanIn(
+                    "Custom, 1 day per week",
+                    Goal.MUSCLE_GAIN,
+                    DifficultyLevel.BEGINNER,
+                    Equipment.GYM,
+                    (
+                        CustomSessionIn(
+                            2, "Day 1", (PlannedExerciseIn(exercise_id, 3, 10, 60, None),)
+                        ),
+                    ),
+                ),
+            )
+        async with SqlDietPlanUnitOfWork(sessions)() as store:
+            await store.lock_user(user_id)
+            diet = await store.create_custom_draft(
+                user_id,
+                CustomDietPlanIn(
+                    "Custom diet, 2000 kcal",
+                    Goal.MAINTENANCE,
+                    DietType.OMNIVORE,
+                    3,
+                    2000,
+                    Decimal(120),
+                    Decimal(60),
+                    Decimal(240),
+                    (
+                        PlannedMealIn(
+                            1, MealType.LUNCH, time(13), (MealItemIn(food, Decimal(200)),)
+                        ),
+                    ),
+                ),
+            )
+        assert isinstance(training, int) and isinstance(diet, int), (training, diet)
+    finally:
+        await engine.dispose()
+
+
 def _audit(user_id: int, email: str, photo_dir, buffer) -> Audit:
     return audit_user(user_id, email, photo_dir, engine=_sync_engine(), mongo_db=buffer.database)
 
@@ -485,6 +537,10 @@ def test_deleting_a_user_with_rows_in_every_table_leaves_nothing(
     custom = _fill_every_table(full_api, ann_headers, today)
     _ok(full_api.post("/api/v1/auth/password/forgot", json={"email": ann.email}), 202)
     _insert_rows_no_code_writes(ann.user_id, ann.email, custom)
+    full_api.portal.call(_own_plans, ann.user_id, custom)
+    for table in ("training_plan", "diet_plan"):
+        own = f"SELECT count(*) FROM {table} WHERE user_id = :u AND source = 'custom'"
+        assert _scalar(own, u=ann.user_id) == 1, table
     bob_headers = _demo_login(full_api, bob.email)
     _photo_meals(full_api, bob_headers)
 

@@ -71,7 +71,7 @@ from app.db.session import database_url
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 TEST_DB = "fitplan_test"
-ENUM_COUNT = 13
+ENUM_COUNT = 14
 TABLES_WITH_UPDATED_AT = ("workout_log", "nutrition_log", "body_metrics")
 
 # Shared library data: not owned by a user, must survive a user's deletion. exercise also
@@ -546,6 +546,85 @@ def test_0007_adds_the_sync_indexes_on_every_row_and_downgrades(empty_db: Engine
 
     run_alembic(empty_db, "upgrade", "0007")  # the downgrade leaves nothing in the way
     assert sync_indexes(empty_db) == expected
+
+
+PLAN_TABLES = ("training_plan", "diet_plan")
+
+
+def plan_sources(engine: Engine) -> dict[str, list[str]]:
+    """table -> `source` of its rows; a table without the column is left out."""
+    with engine.connect() as connection:
+        inspector = inspect(connection)
+        return {
+            table: list(
+                connection.execute(text(f"SELECT source::text FROM {table} ORDER BY id")).scalars()
+            )
+            for table in PLAN_TABLES
+            if "source" in {c["name"] for c in inspector.get_columns(table)}
+        }
+
+
+def plan_source_type(engine: Engine) -> list[str] | None:
+    with engine.connect() as connection:
+        enums = {e["name"]: e["labels"] for e in inspect(connection).get_enums()}
+    return enums.get("plan_source")
+
+
+def add_plans(engine: Engine) -> None:
+    """One training plan and one diet plan of a new user, as the generator stores them."""
+    add_users(engine, "plans@example.com")
+    with engine.begin() as connection:
+        user_id = connection.execute(
+            text("SELECT id FROM app_user WHERE email = 'plans@example.com'")
+        ).scalar_one()
+        connection.execute(
+            text(
+                "INSERT INTO training_plan (user_id, plan_name, goal, num_training_days,"
+                " experience_level, equipment)"
+                " VALUES (:u, 'Strength, 3 days per week', 'strength', 3, 'beginner', 'gym')"
+            ),
+            {"u": user_id},
+        )
+        connection.execute(
+            text(
+                "INSERT INTO diet_plan (user_id, name, goal, meals_per_day, daily_cal_goal,"
+                " protein_goal, fat_goal, carbs_goal)"
+                " VALUES (:u, 'Diet', 'maintenance', 3, 2200, 150, 70, 240)"
+            ),
+            {"u": user_id},
+        )
+
+
+def test_0008_marks_existing_plans_generated_and_downgrades(empty_db: Engine) -> None:
+    """DB-17, D28: plans stored before 0008 become 'generated'; the downgrade drops both
+    columns and the type, and leaves nothing in the way of the next upgrade."""
+    run_alembic(empty_db, "upgrade", "0007")
+    add_plans(empty_db)
+    assert plan_sources(empty_db) == {}
+    assert plan_source_type(empty_db) is None
+
+    run_alembic(empty_db, "upgrade", "0008")
+    assert plan_source_type(empty_db) == ["generated", "custom"]
+    assert plan_sources(empty_db) == {"training_plan": ["generated"], "diet_plan": ["generated"]}
+    for table, column in ((t, Base.metadata.tables[t].c.source) for t in PLAN_TABLES):
+        assert column.server_default.arg.text == "'generated'", table
+        assert not column.nullable, table
+
+    run_alembic(empty_db, "downgrade", "0007")
+    assert plan_sources(empty_db) == {}
+    assert plan_source_type(empty_db) is None
+
+    run_alembic(empty_db, "upgrade", "0008")
+    assert plan_sources(empty_db) == {"training_plan": ["generated"], "diet_plan": ["generated"]}
+
+
+def test_0008_stores_a_custom_plan_and_rejects_another_source(migrated_db: Engine) -> None:
+    add_plans(migrated_db)
+    with migrated_db.begin() as connection:
+        connection.execute(text("UPDATE training_plan SET source = 'custom'"))
+    assert plan_sources(migrated_db)["training_plan"] == ["custom"]
+    with pytest.raises(DBAPIError, match="plan_source"), migrated_db.begin() as connection:
+        connection.execute(text("UPDATE diet_plan SET source = 'imported'"))
 
 
 def test_custom_name_index_serves_the_cascade_from_app_user(migrated_db: Engine) -> None:

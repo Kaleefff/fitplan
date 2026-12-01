@@ -44,6 +44,13 @@ class PlanStatus(StrEnum):
     ARCHIVED = "archived"
 
 
+class PlanSource(StrEnum):
+    """Who built a plan (D28): the generator, or the user (FR-P11, FR-P12)."""
+
+    GENERATED = "generated"
+    CUSTOM = "custom"
+
+
 class DifficultyLevel(StrEnum):
     BEGINNER = "beginner"
     INTERMEDIATE = "intermediate"
@@ -109,6 +116,7 @@ GOAL_TYPE = pg_enum(GoalType, "goal_type")
 NOTIFICATION_TYPE = pg_enum(NotificationType, "notification_type")
 INJURY_SEVERITY = pg_enum(InjurySeverity, "injury_severity")
 PLAN_STATUS = pg_enum(PlanStatus, "plan_status")
+PLAN_SOURCE = pg_enum(PlanSource, "plan_source")
 DIFFICULTY_LEVEL = pg_enum(DifficultyLevel, "difficulty_level")
 EQUIPMENT_TYPE = pg_enum(EquipmentType, "equipment_type")
 BODY_REGION = pg_enum(BodyRegion, "body_region")
