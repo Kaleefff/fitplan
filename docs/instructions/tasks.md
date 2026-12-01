@@ -18,6 +18,7 @@ Rules: one task = one branch (`db/`, `api/`, `app/`, `docs/` + id) = one PR, rev
 | 4 Analytics, feedback, reports | 23–29 Nov | DB-10 … DB-12, DB-16 | B-14, B-16, B-22, B-23, B-25, B-26, B-29 | M-08, M-12, M-16, M-19, M-23, M-24 |
 | Stretch (D22) | after the owner's core work | DB-13 | B-07, B-27, B-26 push and recovery reminder, B-25 export | M-04 social, M-20, M-19 push and export, M-08 recovery reminder |
 | 5 Tests and optimisation | 30 Nov – 6 Dec | T-01, T-03, T-04, T-08, Z-01 | T-02, T-05 | T-06, T-07, M-21, M-22, Z-02 |
+| 6 After the course (D28–D30) | from 7 Dec | D-10, DB-19, DB-17, DB-18 | B-30, B-31 (written by Kyryl, D30) | M-25, M-26, M-27 |
 
 ---
 
@@ -390,7 +391,62 @@ Done: every FR in the matrix below has a passing test or a recorded defect.
 
 **T-09 · Release acceptance (6 Dec)** · ALL · Do: demo scenario end to end on the release build; sign the matrix below.
 
-After 6 Dec: **W-01** thesis documentation in Polish (diagrams and chapters matching the code, test results, user manual); **W-02** developer docs (README, OpenAPI docs, seed guide).
+After 6 Dec (besides stage 6): **W-01** thesis documentation in Polish (diagrams and chapters matching the code, test results, user manual); **W-02** developer docs (README, OpenAPI docs, seed guide).
+
+---
+
+## Stage 6 · After the course (from 7 Dec)
+
+Post-course features (D28, D29) with the split of D30: Kyryl writes the DATA and API tasks, Oleksandr the APP tasks, and every PR is reviewed by another member. Order: D-10, DB-19, DB-17 → B-30, DB-18 → B-31. APP starts each task after the matching contract PR is merged.
+
+**D-10 · Spec for own plans, own foods and sports supplements** · DATA (D30), reviewed by API and APP · Reqs: FR-P11–P16 · Depends: T-08
+Do: `requirements.md` FR-P11–P16; D28–D30; `algorithms.md` 13 and the changes in 0, 4.6, 5.2, 6 and 10; `api-rules.md` "Own plans", "Own foods" and the Plans and Sync bullets; this stage. No code and no contract change.
+Done: every new ID is cited consistently; API and APP approved.
+
+**DB-19 · Sports supplements seed** · DATA · Reqs: FR-P15, P8 · Depends: DB-04
+Do: the category "Sports supplements", given as a second category to the 4 existing rows (Protein bar, Whey protein powder, Soy protein powder, Sports drink; their values and portions unchanged). New rows: whey isolate, casein, pea, rice and egg white protein powder, mass gainer, maltodextrin, dextrose, energy gel, protein pudding, ready-to-drink protein shake, recovery drink powder, creatine monohydrate, electrolyte powder, collagen peptides. Values per 100 g from FDC SR Legacy or FNDDS, else the median of at least 3 Branded Foods products whose ids are listed in `source` (the loader's `source` format gains `FDC:<id>;FDC:<id>;…` for these rows). Generic names only; allergens and the vegetarian and vegan flags filled; `recognition_label` as A-01; `food_coverage.md` regenerated. The new dairy-role powders join the breakfast and snack rotation of `algorithms.md` 5.3, so generated diets change.
+
+| Rows | Role, meal types | Portion g (min–max, step) |
+| --- | --- | --- |
+| whey isolate, casein, pea, rice, egg white protein powder | dairy; breakfast, snack | 30 (10–60, 5) |
+| maltodextrin, dextrose | other; snack | 30 (10–60, 5) |
+| mass gainer | other; snack | 100 (50–150, 10) |
+| recovery drink powder | other; snack | 50 (25–100, 5) |
+| creatine monohydrate | other; snack | 5 (3–10, 1) |
+| electrolyte powder, collagen peptides | other; snack | 10 (5–20, 1) |
+| energy gel | other; snack | 40 (20–80, 20) |
+| protein pudding | other; snack | 200 (100–400, 50) |
+| ready-to-drink protein shake | other; snack | 330 (250–500, 10) |
+
+Done: `food_check` passes; two loads give identical data; the B-12 property test still passes; a sample is spot-checked against its source.
+
+**DB-17 · Own plans: data layer** · DATA · Reqs: FR-P11, P12, P16, U5 · Depends: DB-14, DB-16
+Do: a migration with the enum `plan_source` and `source plan_source NOT NULL DEFAULT 'generated'` on `training_plan` and `diet_plan`, and the models. Repositories: create an own draft from one structure (replacing the previous draft, D28); add and delete sessions; rename; merge-by-id replace of a session's exercises and of a diet day's meals (`algorithms.md` 13.3); update name, goal and targets; recompute `num_training_days`, `session_order`, `estimated_duration` and meal planned values; the query for the injury flag (4.3). Every write of an `exercise_id` checks D26 visibility; every write of a `food_item_id` checks visibility (D29) and `is_active`; writes are locked per user.
+Done: tests for a round trip with own exercises; another user's rows rejected; a merge keeps ids, adjustments and workout links; the last session and archived plans refused; the 13.1 vector; generate replacing an own draft; account deletion (`deletion_audit` clean); `query_review` with no sequential scan.
+
+**DB-18 · Own foods and one-off items: data layer** · DATA · Reqs: FR-P13, P14, U5, N3 · Depends: DB-06, DB-09
+Do: a migration: `food_item.user_id` (FK to `app_user`, ON DELETE CASCADE, indexed); the name uniqueness split as migration 0004 did for exercises (database names unique; own names unique per user on `lower(name)` among active rows, D29); `meal_food_item.food_item_id` and `nutrition_log_food_item.food_item_id` `DEFERRABLE INITIALLY DEFERRED` (D29); the table `nutrition_log_custom_item` (id, `nutrition_log_id` FK ON DELETE CASCADE, `name` VARCHAR(150), `grams` NUMERIC(6,1) NULL and > 0, `kcal`, `protein`, `fat` and `carbs` NUMERIC(6,2) ≥ 0). An owner-scoped repository: create, update, delete or deactivate (D29), at most 500 active, allergens. `visible_to` applied to every food read. The generator's `foods()`, eligibility, single-food suggestions and the recognition label list limited to database foods. One-off items in logs, totals and the sync feed. The seed loader, its label fill included, limited to database rows. `deletion_audit`: `food_item`, `food_item_allergen` and `food_item_category` leave `REFERENCE_TABLES` (the coverage guard requires it), and `nutrition_log_custom_item` is covered.
+Done: tests for isolation; own foods never generated, suggested as single foods or labelled; deactivate versus delete; the 13.4 and 13.5 vectors; the account deletion audit; two seed loads leaving own foods untouched.
+
+**B-30 · Own plan endpoints** · API (Kyryl, D30) · Reqs: FR-P11, P12, P16, A4, A5 · Depends: DB-17, B-11, B-12, B-13
+Do: a contract PR (`api-rules.md` "Own plans", reviewed by API and APP), then the services with the rules of `algorithms.md` 13.1–13.3 and a macro split domain function next to `calculate_targets` (section 2 steps 2–4 for a given kcal). Also the section 6 fixes for a planned single set and for bodyweight reps of 20 or more, the `PATCH /session-exercises` ranges and duration recompute, and the `session_order` recompute on a move (`api-rules.md` Plans). The code TODOs citing `questions.md [B-29] custom-exercise-generator` are removed (answered by D28).
+Done: the 13.1 and 13.2 vectors and vectors L and M pass; vector A adapts an own plan; a targets-only plan drives the daily summary, suggestions and compliance; 404 for other users' plans and sessions.
+
+**B-31 · Own food endpoints and one-off items** · API (Kyryl, D30) · Reqs: FR-P13, P14, N3 · Depends: DB-18, B-09, B-21
+Do: a contract PR (`api-rules.md` "Own foods", the sync shapes included, reviewed by API and APP), then the services with the rules of `algorithms.md` 13.4 and 13.5, and own foods in the recognition pick (review and confirm).
+Done: the 13.4 and 13.5 vectors pass end to end; 404 for other users' foods, added to the T-05 checklist; a log with only one-off items counts in the daily summary and analytics.
+
+**M-25 · Training plan builder** · APP · Reqs: FR-P11, P16 · Depends: M-10, B-30 contract PR
+Do: build an own plan (weekdays, library and own exercises with sets, reps, rest and weight), edit the structure of a draft or active plan, show the injury warning, ask "Replace your unsaved custom plan?" before generating over an own draft. Built against the mock until B-30 is merged.
+Done: an own plan is saved, accepted and logged like a generated one; the 409 and 422 messages are shown.
+
+**M-26 · Own targets and diet builder** · APP · Reqs: FR-P12, P16 · Depends: M-11, B-30 contract PR
+Do: own targets with optional macros and the below-minimum warning; own meals for the days of the week from database and own foods, with the allergy warning; replace the meals of a day. Built against the mock until B-30 is merged.
+Done: a targets-only plan drives the daily totals; displayed values equal the API response.
+
+**M-27 · Own foods and quick add** · APP · Reqs: FR-P13, P14 · Depends: M-14, B-31 contract PR
+Do: an own-food form (per 100 g or per serving, converted as `algorithms.md` 13.4), a "My foods" filter, deleting an own food, a one-off item in a log with "save as own food". Built against the mock until B-31 is merged.
+Done: a logged own food and a one-off item show in the daily totals with the API's values.
 
 ---
 
@@ -401,16 +457,20 @@ After 6 Dec: **W-01** thesis documentation in Polish (diagrams and chapters matc
 | FR-U1, U2 | B-02, B-03, DB-14, DB-15, M-03, M-04 | T-02, T-05 |
 | FR-U3 | B-04, DB-14, M-05 | T-02, T-05 |
 | FR-U4 | B-05, DB-14, M-08 | T-02 |
-| FR-U5 | DB-01, DB-07, B-05, M-08 | T-08 |
+| FR-U5 | DB-01, DB-07, DB-17, DB-18, B-05, M-08 | T-08 |
 | FR-U6, U7 | DB-01, DB-02, DB-14, B-06, B-10, M-06, M-08 (recovery reminder: S-05) | T-02 |
 | FR-U8 | S-01 | T-02, T-05 |
 | FR-P1–P3 | DB-03, DB-06, DB-14, B-11, M-10 | T-02 |
 | FR-P4, P5 | B-10, M-11 | T-02 |
 | FR-P6 | DB-04, DB-06, DB-14, B-12, M-11 | T-02 |
 | FR-P7 | DB-14, B-11, B-12, M-10, M-11 | T-02 |
-| FR-P8 | DB-03, DB-04, DB-06, B-08, B-09, M-09 | T-02 |
+| FR-P8 | DB-03, DB-04, DB-06, DB-19, B-08, B-09, M-09 | T-02 |
 | FR-P9 | DB-14, B-14, M-12 (push: S-03) | T-02 |
 | FR-P10 | DB-16, B-29, M-24 | T-02, T-05 |
+| FR-P11, P16 | DB-17, B-30, M-25, M-26 | T-02, T-05 |
+| FR-P12 | DB-17, B-30, M-26 | T-02 |
+| FR-P13, P14 | DB-18, B-31, M-27 | T-02, T-05, T-08 |
+| FR-P15 | DB-19 | T-02 |
 | FR-A1 | DB-06, B-08, B-13, M-10 | T-02 |
 | FR-A2 | DB-09, B-15, M-13 | T-02 |
 | FR-A3 | DB-09, B-21, M-14 | T-02 |

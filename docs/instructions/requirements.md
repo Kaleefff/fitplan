@@ -1,6 +1,6 @@
 # Requirements
 
-Condensed from the thesis (chapter 4, scenarios 6.1). Binding for implementation; cite the IDs in PRs. Items marked *stretch* are in scope but built last, in the cut-line order of `tasks.md`.
+Condensed from the thesis (chapter 4, scenarios 6.1). Binding for implementation; cite the IDs in PRs. Items marked *stretch* are in scope but built last, in the cut-line order of `tasks.md`. Items marked *post-course* are built after the course ends on 6 Dec 2026 (D28, D29).
 
 Actor: the user of the mobile app. External system: the Gemini API (meal photo recognition), reached through the self-hosted `ai-service`.
 
@@ -31,6 +31,12 @@ Actor: the user of the mobile app. External system: the Gemini API (meal photo r
 | FR-P8 | Browse the exercise library (text instructions) and the food database (nutrition values) |
 | FR-P9 | Schedule training days and meal times with reminders (local notifications; server push for reports and achievements is *stretch*, FR-R7) |
 | FR-P10 | Add, edit and delete own exercises (name, primary muscle group, secondary groups, equipment, flags, instructions); a custom exercise is visible only to its author and is deleted with the account |
+| FR-P11 | *Post-course (D28).* Build an own training plan without generating one: plan name and goal, sessions on chosen weekdays, exercises from the library and own exercises (FR-P10) with sets, reps, rest and an optional weight. It is saved as a draft and accepted, logged and adapted like a generated plan (FR-A2, A4, A5) |
+| FR-P12 | *Post-course (D28).* Set own daily targets without generating a diet plan: a goal and a calorie target, macros optional (otherwise split as `algorithms.md` 2). Optionally, own meals for the days of the week from database foods and own foods. The daily summary, suggestions and compliance use these targets |
+| FR-P13 | *Post-course (D29).* Add, edit and delete own foods: name, kcal and macros per 100 g or per serving, serving size, vegetarian and vegan flags, allergens. An own food is visible only to its author, can be logged and planned, and is deleted with the account |
+| FR-P14 | *Post-course (D29).* Add a one-off product to a nutrition log without saving it as a food: name, optional grams, kcal and macros of the eaten amount. The app offers "save as own food" instead |
+| FR-P15 | *Post-course.* The food database includes common sports supplements: protein powders, gainer, carbohydrate powders, protein bars and drinks, creatine, electrolytes |
+| FR-P16 | *Post-course (D28).* Edit the structure of a draft or active plan, generated or own: add and remove sessions; add, remove and reorder exercises; replace the meals of a day. Archived plans cannot change |
 
 ### FR-A Adaptation and progression
 | ID | Requirement |

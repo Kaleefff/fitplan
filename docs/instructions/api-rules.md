@@ -33,8 +33,8 @@ Behaviour the OpenAPI contract (`docs/api/openapi.yaml`, D-03) must follow and t
 ## Plans (FR-P1–P9, FR-A1)
 
 - Generation, acceptance, swap: `algorithms.md` 4 and 5. A missing plan or another user's plan is 404.
-- `PATCH /session-exercises/{id}` edits sets, reps, rest, weight (0–999.99) of a draft or active plan; archived is 409.
-- `PATCH /training-sessions/{id}` moves a session to another weekday; a weekday already used in the plan is 409, and so is a session of an archived plan.
+- `PATCH /session-exercises/{id}` edits sets, reps, rest, weight (0–999.99) of a draft or active plan; archived is 409. From B-30 the ranges of `algorithms.md` 0 "Own plans" apply (sets 1–10, reps 1–100, rest 0–600 s) and the session's `estimated_duration` is recomputed (13.1).
+- `PATCH /training-sessions/{id}` moves a session to another weekday; a weekday already used in the plan is 409, and so is a session of an archived plan. From B-30 a move recomputes the plan's `session_order` in weekday order (`algorithms.md` 13.3).
 - Adding, editing or ending an injury never changes a plan. When it happens and an active training plan exists, the app asks "Your injuries changed. Generate a new plan?"; yes calls generate with the active plan's goal, days, level and equipment (`algorithms.md` 4.8). The active plan stays until the new draft is accepted; logged workouts are not touched.
 - `GET /sessions/next`: each session of the active plan recurs on its weekday from `start_date` to `end_date`; the next date is today or later in the user's time zone, skipping dates on which that session already has a workout; earliest date wins, ties by `session_order`; 404 without one.
 
@@ -45,6 +45,34 @@ Behaviour the OpenAPI contract (`docs/api/openapi.yaml`, D-03) must follow and t
 - Only the owner can edit or delete a custom exercise. Library exercises are read-only.
 - A custom exercise has exactly one primary muscle group; the secondary groups do not include it.
 - Ordering and pagination stay as in Conventions, with library and own exercises mixed.
+
+## Own plans (FR-P11, P12, P16, post-course)
+
+The endpoint and field names are a proposal; the B-30 contract PR fixes them (`docs/api/openapi.yaml`, reviewed by API and APP). Rules: `algorithms.md` 13.1–13.3, D28.
+
+- `POST /training-plans` and `POST /diet-plans` create the whole draft and answer 201; the previous draft is replaced, as by generate.
+- `TrainingPlan` and `DietPlan` gain `source` (`generated` / `custom`). Planned exercises gain `injury_warning`, meal items gain `allergy_warning`, and a diet plan may carry `warnings[]`.
+- Structural edits, on a draft or active plan of either source; an archived plan is 409:
+  - `PATCH /training-plans/{id}`: name, goal.
+  - `POST /training-plans/{id}/sessions`: a new empty session; a weekday already used in the plan is 409.
+  - `DELETE /training-sessions/{id}`: deleting the last session is 409.
+  - `PATCH /training-sessions/{id}` gains `session_name`, beside the weekday move.
+  - `PUT /training-sessions/{id}/exercises`: the whole list, merged by id.
+  - `PATCH /diet-plans/{id}`: name, goal, targets.
+  - `PUT /diet-plans/{id}/days/{day_index}`: the meals of the day, merged by id.
+- Before generating over an own draft, the app asks "Replace your unsaved custom plan?".
+- Errors: 422 `validation_error` with `details[].code` one of `unknown_exercise`, `unknown_food`, `duplicate`, `unknown_id`, `macros_mismatch`, `empty_plan` (or a field validation code); 409 `conflict`. `details[].field` is the body path, for example `sessions[1].exercises[0].exercise_id`.
+- Own plans are cached offline like any plan (Sync).
+
+## Own foods (FR-P13, P14, post-course)
+
+The endpoint and field names are a proposal; the B-31 contract PR fixes them, the sync shapes included. Rules: `algorithms.md` 13.4, 13.5, D29.
+
+- Ownership as D26: every food read returns `user_id IS NULL OR user_id = current user`. Another user's food answers like a missing one: 404 on reads, 422 `validation_error` with `details[].code` `not_found` in a log (`unknown_food` in a plan).
+- `POST /foods`, `PATCH /foods/{id}`, `DELETE /foods/{id}` for the owner only; a database food gives 404 on writes. A name already used by one of the user's active own foods is 409 `conflict` (`details[].code` `duplicate`); more than 500 active own foods is 409 `conflict` (`details[].code` `limit_reached`), as for custom exercises. `DELETE` is 204 whether the food is deleted or deactivated.
+- `GET /foods` gains `is_custom` on each food and the filter `custom_only`, as `/exercises`. Inactive own foods are hidden like any inactive food (Conventions).
+- `NutritionLogInput` gains `custom_items[]` (name, grams, kcal, protein, fat, carbs). `items` may be empty, but a log with no item at all is 422. The response returns the one-off items ordered by id. `PATCH` replaces them when `custom_items` is sent.
+- "Save for later" is `POST /foods` followed by a normal log item; there is no combined endpoint.
 
 ## Logs (FR-A2, A3, R1 data)
 
@@ -77,7 +105,7 @@ Behaviour the OpenAPI contract (`docs/api/openapi.yaml`, D-03) must follow and t
 - Workout and nutrition logs are append-only in sync (create and delete); body metrics can be edited. An edit or delete with a stale or missing `base_updated_at` on an edited row is a `conflict`; re-sending an identical item is `unchanged`; a deleted item stays deleted.
 - `GET /sync/pull?cursor=`: changes ordered by (`updated_at`, kind, id), `limit` across kinds, tombstones included; the last page's cursor is `now − 60 s`, so the client applies items idempotently.
 - Synced workouts update personal records but never adapt the plan.
-- Offline scope: workout logs, nutrition logs and body metrics are synced. Plans and libraries are not synced: the app caches `GET /training-plans/active`, `GET /diet-plans/active`, the exercises of the active training plan, and the foods of the active diet plan plus the 50 most recently logged foods, and refreshes them after every sync run. Search, plan generation and plan edits, recognition, analytics and reports are online-only.
+- Offline scope: workout logs, nutrition logs and body metrics are synced. Plans and libraries are not synced: the app caches `GET /training-plans/active`, `GET /diet-plans/active`, the exercises of the active training plan, and the foods of the active diet plan plus the 50 most recently logged foods and the user's active own foods, and refreshes them after every sync run. One-off items travel inside `NutritionLogInput` (`custom_items`). Search, plan generation and plan edits, recognition, analytics and reports are online-only.
 - Push item: `entity`, `client_uuid` (the entity's own), `deleted`, `base_updated_at`, `data` = `WorkoutInput`, `NutritionLogInput` or `BodyMetricsInput` (null when `deleted`). Items are applied in array order; `data` follows the same rules and errors as the online endpoints.
 - Push outcomes, checked in this order: (a) `base_updated_at` null means a create, set means an edit (body metrics) or a delete. (b) An item whose result equals the current server state is `unchanged`: a create or edit whose data equals the live row, a delete of a tombstone or of an unknown `client_uuid`. (c) Create with an unknown `client_uuid` → `applied`; create with a known `client_uuid` and different data → `conflict`. (d) Any change to a deleted `client_uuid` → `conflict` with the tombstone as `server_copy` (a deleted item stays deleted). (e) Delete or body-metrics edit of a live row → `applied` when `base_updated_at` equals its `updated_at`, otherwise `conflict` with `server_copy`. (f) A body-metrics create on a day that already has a live row with another `client_uuid` → `conflict` (one live row per day). (g) Invalid `data` → `rejected`, as in the existing bullet.
 - `applied` and `unchanged` results carry the row's current `updated_at` (null for a delete of an unknown `client_uuid`); the client stores it as the item's next `base_updated_at`.
