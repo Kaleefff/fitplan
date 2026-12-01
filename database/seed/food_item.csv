@@ -342,10 +342,10 @@ Tortilla chips,472,7.1,20.7,67.8,other,snack,true,true,30,10,100,10,Sweets and s
 Pretzels,384,10,2.93,80.4,other,snack,true,true,30,10,100,10,Sweets and snacks,Gluten,FDC:167555
 "Popcorn, air-popped",387,12.9,4.54,77.8,other,snack,true,true,30,10,100,10,Sweets and snacks,,FDC:167959
 Granola bar,471,10.1,19.8,64.4,other,snack,true,true,30,10,100,10,Sweets and snacks,Gluten,FDC:167542
-Protein bar,386,22.4,9.94,55.2,other,snack,true,false,60,30,90,10,Sweets and snacks,,FDC:2708127
+Protein bar,386,22.4,9.94,55.2,other,snack,true,false,60,30,90,10,Sweets and snacks;Sports supplements,,FDC:2708127
 Banana chips,519,2.3,33.6,58.4,other,snack,true,true,30,10,100,10,Sweets and snacks,,FDC:168849
-Whey protein powder,352,78.1,1.56,6.25,dairy,breakfast;snack,true,false,30,10,60,10,Dairy,Milk;Lactose,FDC:2710742
-Soy protein powder,388,55.6,5.56,28.9,dairy,breakfast;snack,true,true,30,10,60,10,Plant-based alternatives,Soybeans,FDC:2710743
+Whey protein powder,352,78.1,1.56,6.25,dairy,breakfast;snack,true,false,30,10,60,10,Dairy;Sports supplements,Milk;Lactose,FDC:2710742
+Soy protein powder,388,55.6,5.56,28.9,dairy,breakfast;snack,true,true,30,10,60,10,Plant-based alternatives;Sports supplements,Soybeans,FDC:2710743
 "Coffee, black",1,0.12,0.02,0,other,breakfast;lunch;dinner;snack,true,true,250,100,500,50,Beverages,,FDC:171890
 Espresso,9,0.12,0.18,1.67,other,breakfast;lunch;dinner;snack,true,true,30,30,120,10,Beverages,,FDC:171891
 "Caffe latte, nonfat milk",30,2.87,0.1,4.37,other,breakfast;lunch;dinner;snack,true,false,250,100,500,50,Beverages,Milk;Lactose,FDC:2710387
@@ -361,7 +361,7 @@ Cola,42,0,0.25,10.4,other,breakfast;lunch;dinner;snack,true,true,250,100,500,50,
 "Cola, diet",1,0.12,0,0.12,other,breakfast;lunch;dinner;snack,true,true,250,100,500,50,Beverages,,FDC:174850
 Lemonade,40,0.07,0.04,10.4,other,breakfast;lunch;dinner;snack,true,true,250,100,500,50,Beverages,,FDC:173217
 Energy drink,43,0.46,0,10.2,other,breakfast;lunch;dinner;snack,true,true,250,100,500,50,Beverages,,FDC:2710756
-Sports drink,26,0,0,6.43,other,breakfast;lunch;dinner;snack,true,true,250,100,500,50,Beverages,,FDC:2710771
+Sports drink,26,0,0,6.43,other,breakfast;lunch;dinner;snack,true,true,250,100,500,50,Beverages;Sports supplements,,FDC:2710771
 Fruit smoothie,66,2.32,1.1,12,other,breakfast;lunch;dinner;snack,true,true,250,100,500,50,Beverages,,FDC:2705513
 Ketchup,101,1.04,0.1,27.4,other,breakfast;lunch;dinner;snack,true,true,20,5,60,5,Sauces and condiments,,FDC:168556
 Mustard,60,3.74,3.34,5.83,other,breakfast;lunch;dinner;snack,true,true,15,5,30,5,Sauces and condiments,Mustard,FDC:172234
@@ -503,3 +503,14 @@ Ginger ale,34,0,0,8.76,other,breakfast;lunch;dinner;snack,true,true,250,100,500,
 Lemon juice,22,0.35,0.24,6.9,other,breakfast;lunch;dinner;snack,true,true,15,5,60,5,Fruits,,FDC:167747
 Tomato puree (passata),38,1.65,0.21,8.98,other,lunch;dinner,true,true,100,25,250,25,Sauces and condiments,,FDC:170460
 Sweet and sour sauce,154,0.27,0.02,38.2,other,lunch;dinner,true,true,30,10,60,10,Sauces and condiments,,FDC:174066
+Whey protein isolate,393,89.29,1.52,0,dairy,breakfast;snack,true,false,30,10,60,5,Sports supplements,Soybeans;Milk;Lactose,FDC:2413194;2280958;2269831
+Casein protein powder,373,79.17,2.08,4.17,dairy,breakfast;snack,true,false,30,10,60,5,Sports supplements,Milk;Lactose,FDC:2412808;2280897;1846293
+Pea protein powder,370,77.78,6.06,4.55,dairy,breakfast;snack,true,true,30,10,60,5,Sports supplements,,FDC:2608970;2586352;2284132
+Rice protein powder,381,80,0,13.33,dairy,breakfast;snack,true,true,30,10,60,5,Sports supplements,,FDC:2280960;1841564;1843217
+Egg white protein powder,376,82.4,0.04,4.47,dairy,breakfast;snack,true,false,30,10,60,5,Sports supplements,Eggs,FDC:173427
+Mass gainer powder,417,23.08,5.56,67.9,other,breakfast;snack,true,false,100,50,150,10,Sports supplements,Gluten;Soybeans;Milk;Lactose,FDC:2630990;2534808;2372877
+Dextrose,375,0,0,89.74,other,snack,true,true,30,10,100,10,Sports supplements,,FDC:2412809;1845010;2181361
+Energy gel,268,0,0,65.62,other,snack,true,true,40,20,80,20,Sports supplements,,FDC:2660071;2642916;2439413;2483734;1869340
+Ready-to-drink protein shake,61,6.59,3.38,0.85,other,breakfast;snack,true,false,330,250,500,10,Sports supplements,Milk;Lactose,FDC:2710726
+Electrolyte powder,250,0,0,68.75,other,snack,true,true,10,5,20,5,Sports supplements,,FDC:2670675;2671428;2670666;2668520;2654182
+Collagen peptides,357,85.71,0,0,other,breakfast;snack,false,false,10,10,30,5,Sports supplements,,FDC:2640766;2587229;2666386;1668617;1126680
