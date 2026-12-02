@@ -72,7 +72,9 @@ INSERT INTO food_item_allergen (food_item_id, allergen_id) VALUES (3, 1);
 # Plans: <u>1 archived (days 120..57 ago), <u>2 active (56 days ago .. 27 days ahead).
 # Workouts every 3 days over 120 days, each with 2 exercises of 3 sets; every 5th adapts the
 # plan; personal records on the newest ones; 3 meal logs a day for 60 days with 2 items;
-# a weigh-in every 3 days; 2 notifications a day for 60 days; 8 weekly reports.
+# a weigh-in every 3 days; 2 notifications a day for 60 days; 8 weekly reports; 30 own
+# foods (every 3rd with an allergen), the newest logged, and a one-off item in every
+# second meal log (DB-18).
 USER = """
 INSERT INTO app_user (id, email, name, surname)
 VALUES (:u, 'user' || :u || '@example.com', 'U', 'N');
@@ -152,6 +154,20 @@ FROM generate_series(0, 59) d, generate_series(1, 3) k;
 INSERT INTO nutrition_log_food_item (nutrition_log_id, food_item_id, grams)
 SELECT l.id, f, 150 FROM nutrition_log l, generate_series(1, 2) f WHERE l.user_id = :u;
 
+INSERT INTO food_item (id, user_id, name, cals_per_100g, protein_per_100g, fat_per_100g,
+                       carbs_per_100g, diet_role, suitable_meal_types, default_portion_g,
+                       min_portion_g, max_portion_g, portion_step_g)
+SELECT :u * 100 + n, :u, 'Own food ' || n, 200, 10, 5, 20, 'other',
+       '{breakfast,lunch,dinner,snack}', 100, 1, 2000, 1
+FROM generate_series(1, 30) n;
+INSERT INTO food_item_allergen (food_item_id, allergen_id)
+SELECT :u * 100 + n, 1 FROM generate_series(3, 30, 3) n;
+INSERT INTO nutrition_log_food_item (nutrition_log_id, food_item_id, grams)
+SELECT l.id, :u * 100 + 30, 50 FROM nutrition_log l WHERE l.user_id = :u AND l.id % 7 = 0;
+INSERT INTO nutrition_log_custom_item (nutrition_log_id, name, grams, kcal, protein, fat, carbs)
+SELECT l.id, 'Bar', 50, 244, 4.3, 12, 30.5
+FROM nutrition_log l WHERE l.user_id = :u AND l.id % 2 = 0;
+
 INSERT INTO body_metrics (user_id, measured_on, weight, waist, updated_at)
 SELECT :u, CAST(:today AS date) - d, 80 + d / 30.0, 85, CAST(:today AS date) - d + TIME '07:00'
 FROM generate_series(0, 119, 3) d;
@@ -210,6 +226,7 @@ async def test_every_review_runs_on_a_fixture_that_fills_every_large_table(seede
     assert context.active_diet_plan_id
     assert context.nutrition_log_id and context.level and context.equipment
     assert context.workout_uuid and context.nutrition_log_uuid and context.body_metrics_uuid
+    assert context.own_food_id == ANN * 100 + 30
     # the middle change of 260 (180 meal logs in the last 60 days) is weeks back, not at an end
     middle = context.sync_cursor.updated_at
     assert context.now - timedelta(days=60) < middle < context.now - timedelta(days=7)

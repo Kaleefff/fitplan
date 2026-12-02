@@ -18,7 +18,7 @@ Formulas, constants and test vectors. The vectors are unit tests. Constants live
 | Weight step / rounding | 2.5 kg | 6 |
 | Diet search | stage 1: 5 attempts; stage 2: `DIET_EXTRA_ATTEMPTS` 12, `DIET_MEAL_CANDIDATES` 8, `GOOD_MEAL_ERROR` 0.01 | 5.5 |
 | Seed kcal check | \|kcal − (4P + 4C + 9F)\| ≤ max(12 % of kcal, 15 kcal); C is FDC carbohydrate by difference (fibre included), available carbohydrate for `SLV:` rows | DB-04 |
-| Own plans | 1–7 sessions; 0–15 exercises per session (at least 1 to accept); sets 1–10, reps 1–100, rest 0–600 s, weight 0–999.99 (also for `PATCH /session-exercises` of any plan); at most `meals_per_day` (≤ 5) meals per day, 1–10 items per meal, 1–2000 g per item | FR-P11, P12, P16; 13 |
+| Own plans | 1–7 sessions; 1–15 exercises per session (the API never leaves a session empty, 13.3); sets 1–10, reps 1–100, rest 0–600 s, weight 0–999.99 (also for `PATCH /session-exercises` of any plan); at most `meals_per_day` (≤ 5) meals per day, 1–10 items per meal, 1–2000 g per item | FR-P11, P12, P16; 13 |
 | Own targets | 1000–6000 kcal; protein, fat and carbs 0–600 g each; \|4P + 4C + 9F − kcal\| ≤ max(10 % of kcal, 50 kcal) | FR-P12; 13.2 |
 | Own foods | at most 500 active per user; per 100 g: kcal 0–900, protein, fat and carbs 0–100 each, P + F + C ≤ 100; serving 1–2000 g | FR-P13; 13.4 |
 | One-off items | at most 20 per log; kcal 0–5000, macros 0–500 g; grams 0.1–5000 when given | FR-P14; 13.5 |
@@ -218,7 +218,7 @@ Limits in section 0 ("Own plans", "Own targets", "Own foods", "One-off items"). 
 - With macros: \|4P + 4C + 9F − kcal\| above max(10 % of kcal, 50 kcal) is 422 `macros_mismatch`.
 - Below the step 1 floor (1500 male, 1200 female or other) the plan is still stored. The plan carries `warnings: [{code: "below_recommended_minimum", minimum}]`, computed at read time from `daily_cal_goal` and the profile's sex (no profile: 1200).
 - Stored as a draft with `source` custom, replacing the previous draft (4.8). No meals is valid. A day has at most `meals_per_day` meals; `meal_order` follows list order within the day.
-- `planned_time` defaults to the 5.1 slot of the same meal type for `meals_per_day` (the k-th meal of a type gets that type's k-th slot); where 5.1 has no such slot, it is required (422 `validation_error`).
+- `planned_time` is optional and defaults to the 5.1 slot of the same meal type for `meals_per_day` (the k-th meal of a type gets that type's k-th slot). A type without a slot in that row takes the slots of the 5-meal row (a snack in a 3-meal plan: 10:30, then 16:30), and a type used more often than it has slots takes its last slot (two breakfasts: 08:00 and 08:00).
 - Meal planned values = the sum of the items, each rounded as nutrition logs (`api-rules.md` "Logs"); `planned_cals` is rounded half up to an integer.
 - Items: active database foods or the user's own foods, else 422 `unknown_food`; each food at most once per meal, else 422 `duplicate`. An item with an allergen of the user gets `allergy_warning` at read time. Excluded foods, meal types and the diet type are not checked.
 
@@ -230,10 +230,10 @@ Limits in section 0 ("Own plans", "Own targets", "Own foods", "One-off items"). 
 | female, 55 kg, maintenance, 1100 | P 88.0, F 36.7, C 104.5; warning `below_recommended_minimum`, minimum 1200 |
 
 **13.3 Structural edits (FR-P16).** On a draft or active plan of either `source`; an archived plan gives 409.
-- Training: add a session (a free weekday, at most 7 sessions; it starts empty); delete a session (the last one gives 409); rename or move a session; replace a session's exercise list; change name and goal.
+- Training: add a session with its 1–15 exercises (a free weekday, at most 7 sessions); delete a session (the last one gives 409); rename or move a session; replace a session's exercise list (1–15 entries); change name and goal.
 - Diet: replace the meals of a day; change name, goal and targets (the rules of 13.2).
-- Lists are merged by id: an entry with an existing id updates that row and keeps its id; an entry without an id creates a row; a row missing from the list is deleted. Its `plan_adjustment` rows go with it, and workout and nutrition-log links become NULL (`workout_log.training_session_id`, `workout_log_exercise.session_exercise_id`, `nutrition_log.planned_meal_id`). An id of another session or day gives 422 `unknown_id`. A meal's items have no id and are replaced as a whole.
-- The checks of 13.1 and 13.2 apply. A session of an active plan cannot become empty (422 `empty_plan`); a draft's can.
+- Lists are merged by id: an entry with an existing id updates that row and keeps its id; an entry without an id creates a row; a row missing from the list is deleted. Its `plan_adjustment` rows go with it, and workout and nutrition-log links become NULL (`workout_log.training_session_id`, `workout_log_exercise.session_exercise_id`, `nutrition_log.planned_meal_id`). An id of another session or day gives 422 `unknown_id`; the same id twice in one list gives 422 `duplicate` at the second entry's `id`. A meal's items have no id and are replaced as a whole.
+- The checks of 13.1 and 13.2 apply. Every route that writes exercises takes 1–15 of them, so the API never leaves a session empty; `empty_plan` (on accept, and for a session of an active plan) guards only rows changed outside the API.
 - Recomputed: `num_training_days`, `session_order` (weekday order, also after a move), `estimated_duration`, and the planned values of changed meals.
 - Changing `exercise_id` in place clears `original_exercise_id`. `source` never changes.
 

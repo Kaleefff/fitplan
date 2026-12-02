@@ -54,13 +54,15 @@ The endpoint and field names are a proposal; the B-30 contract PR fixes them (`d
 - `TrainingPlan` and `DietPlan` gain `source` (`generated` / `custom`). Planned exercises gain `injury_warning`, meal items gain `allergy_warning`, and a diet plan may carry `warnings[]`.
 - Structural edits, on a draft or active plan of either source; an archived plan is 409:
   - `PATCH /training-plans/{id}`: name, goal.
-  - `POST /training-plans/{id}/sessions`: a new empty session; a weekday already used in the plan is 409.
+  - `POST /training-plans/{id}/sessions`: a new session with its 1–15 exercises, in one transaction; a weekday already used in the plan is 409.
   - `DELETE /training-sessions/{id}`: deleting the last session is 409.
   - `PATCH /training-sessions/{id}` gains `session_name`, beside the weekday move.
-  - `PUT /training-sessions/{id}/exercises`: the whole list, merged by id. An entry with an `id` that leaves out `planned_weight` keeps the stored weight; an explicit null clears it; a new entry without `planned_weight` is NULL. The service fills the left-out weights from the current rows before the store replaces the list.
+  - `PUT /training-sessions/{id}/exercises`: the whole list of 1–15 entries, merged by id. An entry with an `id` that leaves out `planned_weight` keeps the stored weight; an explicit null clears it; a new entry without `planned_weight` is NULL. The service fills the left-out weights from the current rows before the store replaces the list.
   - `PATCH /diet-plans/{id}`: name, goal, targets.
   - `PUT /diet-plans/{id}/days/{day_index}`: the meals of the day, merged by id.
 - Before generating over an own draft, the app asks "Replace your unsaved custom plan?".
+- `POST /training-plans` also takes 1–15 exercises per session, so no route leaves a session empty. In a merged list the same `id` twice is 422 `duplicate` at the second entry's `id`.
+- `planned_time` of a meal is optional; the default is `algorithms.md` 13.2.
 - Errors: 422 `validation_error` with `details[].code` one of `unknown_exercise`, `unknown_food`, `duplicate`, `unknown_id`, `macros_mismatch`, `empty_plan`, `too_large` (a meal's protein, fat or carbs above 9999.99, at `body.meals.<i>.items`) (or a field validation code); 409 `conflict`. `details[].field` is the body path in the dotted form of Conventions, for example `body.sessions.1.exercises.0.exercise_id`.
 - Own plans are cached offline like any plan (Sync).
 

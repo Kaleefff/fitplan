@@ -40,14 +40,18 @@ class LibraryReader(Protocol):
 
     async def list_foods(
         self,
+        user_id: int,
         *,
+        custom_only: bool = False,
         q: str | None = None,
         category_id: int | None = None,
         limit: int = 20,
         offset: int = 0,
     ) -> Page[FoodRow]: ...
 
-    async def get_food(self, food_id: int) -> FoodRow | None: ...
+    async def get_food(self, user_id: int, food_id: int) -> FoodRow | None:
+        """None for an unknown or inactive food and for another user's own one (D29)."""
+        ...
 
     async def eligible_exercises(
         self,
@@ -98,15 +102,15 @@ class LibraryService:
         return exercise
 
     async def foods(
-        self, *, q: str | None, category_id: int | None, limit: int, offset: int
+        self, user_id: int, *, q: str | None, category_id: int | None, limit: int, offset: int
     ) -> Page[FoodRow]:
         return await self._library.list_foods(
-            q=q, category_id=category_id, limit=limit, offset=offset
+            user_id, q=q, category_id=category_id, limit=limit, offset=offset
         )
 
-    async def food(self, food_id: int) -> FoodRow:
-        """404 for an unknown or inactive food."""
-        food = await self._library.get_food(food_id)
+    async def food(self, user_id: int, food_id: int) -> FoodRow:
+        """404 for an unknown or inactive food and for another user's own one (D29)."""
+        food = await self._library.get_food(user_id, food_id)
         if food is None:
             raise _not_found()
         return food

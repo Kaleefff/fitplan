@@ -706,7 +706,7 @@ def _duplicate(entries: Sequence[PlannedExerciseIn], at: tuple) -> Rejected | No
     exercises: set[int] = set()
     for j, entry in enumerate(entries):
         if entry.id is not None:
-            if entry.id in ids:  # TODO(questions.md [DB-17] repeated-id)
+            if entry.id in ids:  # 13.3: the same id twice is a duplicate
                 return Rejected(PlanWriteError.DUPLICATE, (*at, j, "id"))
             ids.add(entry.id)
         if entry.exercise_id in exercises:

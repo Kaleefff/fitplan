@@ -24,7 +24,12 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.db.repositories.body_metrics import SqlBodyMetricsUnitOfWork
-from app.db.repositories.nutrition_logs import ItemIn, NutritionLogIn, SqlNutritionLogUnitOfWork
+from app.db.repositories.nutrition_logs import (
+    CustomItemIn,
+    ItemIn,
+    NutritionLogIn,
+    SqlNutritionLogUnitOfWork,
+)
 from app.db.repositories.sync import (
     KINDS,
     InvalidCursorError,
@@ -221,6 +226,16 @@ async def _store_nutrition(factory, user_id) -> int:
         hunger_level_before=4,
         hunger_level_after=None,
         items=(ItemIn(RICE, Decimal(150)), ItemIn(YOGURT, Decimal("80.5"))),
+        custom_items=(  # FR-P14: one-off items travel in the feed (DB-18)
+            CustomItemIn(
+                "Chocolate bar",
+                Decimal(50),
+                Decimal(244),
+                Decimal("4.3"),
+                Decimal(12),
+                Decimal("30.5"),
+            ),
+        ),
     )
     async with SqlNutritionLogUnitOfWork(factory)() as store:
         return (await store.create(user_id, log)).id
@@ -397,7 +412,8 @@ async def test_data_is_what_the_get_endpoints_return(factory, sync):
     async with SqlBodyMetricsUnitOfWork(factory)() as store:
         metrics = await store.by_client_uuid(ann, changes[BODY].client_uuid)
     assert (workout.id, log.id, metrics.id) == (workout_id, log_id, metrics_id)
-    assert len(workout.exercises) == 2 and len(log.items) == 2  # children are compared too
+    # children are compared too
+    assert len(workout.exercises) == 2 and len(log.items) == 2 and len(log.custom_items) == 1
     assert changes[WORKOUT].data == workout
     assert changes[NUTRITION].data == log
     assert changes[BODY].data == metrics
@@ -481,7 +497,7 @@ def test_a_malformed_cursor_is_invalid(cursor):
 
 def _fill(user_id: int, n: int) -> None:
     """n live rows of each kind, with children: a workout has an exercise with two sets,
-    a meal log two items."""
+    a meal log two items and a one-off item."""
     with _sync_engine().begin() as db:
         params = {"u": user_id, "n": n}
         db.execute(
@@ -501,9 +517,11 @@ def _fill(user_id: int, n: int) -> None:
                 "WITH l AS (INSERT INTO nutrition_log (user_id, log_date, meal_type, actual_cals,"
                 " actual_protein, actual_fat, actual_carbs)"
                 " SELECT :u, DATE '2026-01-01' + i, 'snack', 100, 10, 1, 10"
-                " FROM generate_series(1, :n) i RETURNING id)"
-                " INSERT INTO nutrition_log_food_item (nutrition_log_id, food_item_id, grams)"
-                " SELECT l.id, f, 100 FROM l, generate_series(1, 2) f"
+                " FROM generate_series(1, :n) i RETURNING id),"
+                " f AS (INSERT INTO nutrition_log_food_item (nutrition_log_id, food_item_id,"
+                " grams) SELECT l.id, f, 100 FROM l, generate_series(1, 2) f)"
+                " INSERT INTO nutrition_log_custom_item (nutrition_log_id, name, kcal, protein,"
+                " fat, carbs) SELECT l.id, 'Bar', 50, 1, 2, 3 FROM l"
             ),
             params,
         )
@@ -539,8 +557,9 @@ async def test_the_statements_of_a_page_do_not_grow_with_its_size(factory, sync)
     finally:
         event.remove(engine, "before_cursor_execute", capture)
 
-    # the page; workout rows, exercises, sets; meal log rows, items; body rows; the clock
-    assert counts == {3: 8, 60: 8}
+    # the page; workout rows, exercises, sets; meal log rows, items, one-off items; body
+    # rows; the clock
+    assert counts == {3: 9, 60: 9}
 
 
 # ---------------------------------------------------------------- a row gone mid-page

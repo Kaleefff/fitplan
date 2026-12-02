@@ -36,6 +36,8 @@ const UUID = '1b4e28ba-2fa1-11d2-883f-0016d3cca427';
 const plan: DietPlan = {
   id: 1,
   name: 'Plan',
+  source: 'generated',
+  warnings: [],
   goal: 'maintenance',
   diet_type: 'omnivore',
   meals_per_day: 3,
@@ -59,8 +61,8 @@ const plan: DietPlan = {
       planned_fat: 15,
       planned_carbs: 80,
       items: [
-        { food_item_id: 1, name: 'Oats', grams: 80 },
-        { food_item_id: 2, name: 'Milk', grams: 250 },
+        { food_item_id: 1, name: 'Oats', grams: 80, allergy_warning: false },
+        { food_item_id: 2, name: 'Milk', grams: 250, allergy_warning: false },
       ],
     },
     {
@@ -73,7 +75,7 @@ const plan: DietPlan = {
       planned_protein: 50,
       planned_fat: 20,
       planned_carbs: 100,
-      items: [{ food_item_id: 3, name: 'Chicken', grams: 180 }],
+      items: [{ food_item_id: 3, name: 'Chicken', grams: 180, allergy_warning: false }],
     },
     {
       id: 21,
@@ -85,7 +87,7 @@ const plan: DietPlan = {
       planned_protein: 30,
       planned_fat: 15,
       planned_carbs: 80,
-      items: [{ food_item_id: 4, name: 'Eggs', grams: 120 }],
+      items: [{ food_item_id: 4, name: 'Eggs', grams: 120, allergy_warning: false }],
     },
   ],
 };

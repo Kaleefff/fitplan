@@ -4,6 +4,7 @@ The seed is loaded once per module (every test here only reads); skipped without
 PostgreSQL.
 """
 
+import functools
 import itertools
 from collections.abc import AsyncIterator, Iterator
 from functools import partial
@@ -168,7 +169,7 @@ async def _all_exercises(library: SqlLibraryRepository, **filters):
 
 
 async def _all_foods(library: SqlLibraryRepository, **filters):
-    return await _all(library.list_foods, **filters)
+    return await _all(functools.partial(library.list_foods, ANYONE), **filters)
 
 
 # ---------------------------------------------------------------- muscle groups
@@ -264,8 +265,8 @@ async def test_food_categories_are_ordered_by_name(library):
 
 
 async def test_foods_are_ordered_by_name_then_id_and_paginated(library):
-    first = await library.list_foods(limit=10)
-    second = await library.list_foods(limit=10, offset=10)
+    first = await library.list_foods(ANYONE, limit=10)
+    second = await library.list_foods(ANYONE, limit=10, offset=10)
     everything = await _all_foods(library)
 
     assert first.total == second.total == len(everything)
@@ -279,7 +280,7 @@ async def test_inactive_food_is_hidden_from_list_search_and_detail(library):
 
     assert hidden not in {f.id for f in everything}
     assert all(f.name != INACTIVE for f in await _all_foods(library, q="salmon"))
-    assert await library.get_food(hidden) is None
+    assert await library.get_food(ANYONE, hidden) is None
 
 
 async def test_food_search_is_case_insensitive_and_treats_wildcards_literally(library):
@@ -299,12 +300,12 @@ async def test_category_filter(library):
 
     assert found
     assert all(fruits in f.category_ids for f in found)
-    assert (await library.list_foods(category_id=999_999)).total == 0
+    assert (await library.list_foods(ANYONE, category_id=999_999)).total == 0
 
 
 async def test_food_detail_carries_categories_and_allergens(library):
-    nuggets = (await library.list_foods(q="Chicken nuggets")).items[0]
-    food = await library.get_food(nuggets.id)
+    nuggets = (await library.list_foods(ANYONE, q="Chicken nuggets")).items[0]
+    food = await library.get_food(ANYONE, nuggets.id)
 
     assert food == nuggets
     assert food.category_ids
@@ -314,7 +315,7 @@ async def test_food_detail_carries_categories_and_allergens(library):
 
 
 async def test_unknown_food_is_none(library):
-    assert await library.get_food(999_999) is None
+    assert await library.get_food(ANYONE, 999_999) is None
 
 
 def _food_id(name: str) -> int:

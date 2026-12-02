@@ -15,6 +15,11 @@ takes the current user's id as a required argument and returns library exercises
 (`user_id IS NULL`) and the user's own only (`visible_to`); there is no unscoped
 variant. Another user's custom exercise is indistinguishable from a missing row.
 `lock_visible_exercises` is the check every write of an `exercise_id` runs first.
+
+Own foods (D29, FR-P13, api-rules.md "Own foods") follow the same rule: every food read
+that a user sees takes the user's id and returns database foods (`user_id IS NULL`) and
+the user's own only (`food_visible_to`). The generator's eligibility (5.2) reads database
+foods only (`database_food`), as do single-food suggestions (10) and recognition (11).
 """
 
 from collections import defaultdict
@@ -112,6 +117,7 @@ class FoodRow:
     portion_step_g: Decimal
     category_ids: tuple[int, ...]  # ascending
     allergen_ids: tuple[int, ...]  # ascending
+    is_custom: bool = False  # the user's own food (user_id IS NOT NULL, D29)
 
 
 class SqlLibraryRepository:
@@ -199,14 +205,20 @@ class SqlLibraryRepository:
 
     async def list_foods(
         self,
+        user_id: int,
         *,
+        custom_only: bool = False,
         q: str | None = None,
         category_id: int | None = None,
         limit: int = 20,
         offset: int = 0,
     ) -> Page[FoodRow]:
-        """Active foods only (api-rules.md: inactive foods are hidden)."""
-        query = select(FoodItem).where(FoodItem.is_active)
+        """Active database foods and the user's active own foods (`custom_only`: own
+        foods only); inactive foods are hidden (api-rules.md Conventions)."""
+        query = select(FoodItem).where(
+            FoodItem.is_active,
+            FoodItem.user_id == user_id if custom_only else food_visible_to(user_id),
+        )
         if q:
             query = query.where(FoodItem.name.icontains(q.strip(), autoescape=True))
         if category_id is not None:
@@ -229,11 +241,16 @@ class SqlLibraryRepository:
             rows = await food_rows(session, foods)
         return Page(items=tuple(rows), total=total, limit=limit, offset=offset)
 
-    async def get_food(self, food_id: int) -> FoodRow | None:
-        """None for an unknown or inactive food (the detail is 404 for both)."""
+    async def get_food(self, user_id: int, food_id: int) -> FoodRow | None:
+        """None for an unknown or inactive food and for another user's own food (the
+        detail is 404 for all three, D29)."""
         async with self._sessions() as session:
-            food = await session.get(FoodItem, food_id)
-            if food is None or not food.is_active:
+            food = await session.scalar(
+                select(FoodItem).where(
+                    FoodItem.id == food_id, FoodItem.is_active, food_visible_to(user_id)
+                )
+            )
+            if food is None:
                 return None
             return (await food_rows(session, [food]))[0]
 
@@ -293,11 +310,12 @@ class SqlLibraryRepository:
     ) -> list[FoodRow]:
         """Foods the user may be planned (5.2), by id (the order of 5.3).
 
-        Active; suitable for `meal_type` (None: any meal type, for loading every slot
-        at once); vegetarian or vegan when `diet_type` asks; no allergen of the user;
-        not in the user's excluded foods.
+        Database foods only (D29); active; suitable for `meal_type` (None: any meal type,
+        for loading every slot at once); vegetarian or vegan when `diet_type` asks; no
+        allergen of the user; not in the user's excluded foods.
         """
         query = select(FoodItem).where(
+            database_food(),
             FoodItem.is_active,
             ~exists().where(
                 FoodItemAllergen.food_item_id == FoodItem.id,
@@ -327,6 +345,16 @@ class SqlLibraryRepository:
 def visible_to(user_id: int) -> ColumnElement[bool]:
     """A library exercise or one of the user's custom exercises."""
     return or_(Exercise.user_id.is_(None), Exercise.user_id == user_id)
+
+
+def food_visible_to(user_id: int) -> ColumnElement[bool]:
+    """A database food or one of the user's own foods (D29)."""
+    return or_(FoodItem.user_id.is_(None), FoodItem.user_id == user_id)
+
+
+def database_food() -> ColumnElement[bool]:
+    """A database food, never an own one (D29: generator, suggestions, recognition)."""
+    return FoodItem.user_id.is_(None)
 
 
 async def lock_visible_exercises(
@@ -480,6 +508,7 @@ async def food_rows(session: AsyncSession, foods: list[FoodItem]) -> list[FoodRo
             portion_step_g=f.portion_step_g,
             category_ids=categories.get(f.id, ()),
             allergen_ids=allergens.get(f.id, ()),
+            is_custom=f.user_id is not None,
         )
         for f in foods
     ]

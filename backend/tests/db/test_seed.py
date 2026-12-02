@@ -14,7 +14,7 @@ import pytest
 from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.exc import OperationalError
 
-from app.db.seed import SEED_DIR, SEEDS, TABLES, SeedError, load, read_rows
+from app.db.seed import FOOD_LABEL_RESULT, SEED_DIR, SEEDS, TABLES, SeedError, load, read_rows
 from app.db.session import database_url
 from tests.db.test_migrations import run_alembic
 
@@ -118,6 +118,41 @@ def test_allergens_are_eu_14_plus_lactose(db):
 
     assert len(names) == 15
     assert {"Gluten", "Milk", "Lactose", "Sulphites"} <= names
+
+
+def test_fr_p15_sports_supplements_are_in_the_food_database(db):
+    """FR-P15 (DB-19): protein powders, gainer, carbohydrate powders, protein bars and
+    drinks, and electrolytes, each linked to the "Sports supplements" category."""
+    run(db)
+    with db.connect() as connection:
+        names = set(
+            connection.execute(
+                text(
+                    "SELECT f.name FROM food_item f"
+                    " JOIN food_item_category fc ON fc.food_item_id = f.id"
+                    " JOIN food_category c ON c.id = fc.food_category_id"
+                    " WHERE c.category_name = 'Sports supplements' AND f.is_active"
+                )
+            ).scalars()
+        )
+
+    assert names == {
+        "Protein bar",
+        "Whey protein powder",
+        "Whey protein isolate",
+        "Casein protein powder",
+        "Soy protein powder",
+        "Pea protein powder",
+        "Rice protein powder",
+        "Egg white protein powder",
+        "Collagen peptides",
+        "Mass gainer powder",
+        "Dextrose",
+        "Energy gel",
+        "Sports drink",
+        "Ready-to-drink protein shake",
+        "Electrolyte powder",
+    }
 
 
 def test_changed_row_is_updated_in_place(db, seed_copy):
@@ -534,6 +569,75 @@ def test_new_foods_get_lower_name_as_their_label(db, food_seed):
     assert (first[LABEL_RESULT].inserted, first[LABEL_RESULT].unchanged) == (3, 0)
     assert (second[LABEL_RESULT].inserted, second[LABEL_RESULT].unchanged) == (0, 3)
     assert second[LABEL_RESULT].updated == second[LABEL_RESULT].deleted == 0
+
+
+def own_food(engine: Engine, name: str) -> int:
+    """An own food of a new user (D29), with an allergen and no label."""
+    with engine.begin() as connection:
+        user_id = connection.execute(
+            text(
+                "INSERT INTO app_user (email, password_hash, name, surname)"
+                f" VALUES ('{uuid.uuid4().hex}@example.com', 'x', 'A', 'B') RETURNING id"
+            )
+        ).scalar_one()
+        food_id = connection.execute(
+            text(
+                "INSERT INTO food_item (user_id, name, cals_per_100g, protein_per_100g,"
+                " fat_per_100g, carbs_per_100g, diet_role, suitable_meal_types,"
+                " default_portion_g, min_portion_g, max_portion_g, portion_step_g)"
+                " VALUES (:u, :n, 120, 12, 6, 3, 'other', '{breakfast,lunch,dinner,snack}',"
+                " 100, 1, 2000, 1) RETURNING id"
+            ),
+            {"u": user_id, "n": name},
+        ).scalar_one()
+        connection.execute(
+            text(
+                "INSERT INTO food_item_allergen (food_item_id, allergen_id)"
+                " SELECT :f, id FROM allergen WHERE name = 'Milk'"
+            ),
+            {"f": food_id},
+        )
+    return food_id
+
+
+def own_food_state(engine: Engine, food_id: int) -> tuple:
+    with engine.connect() as connection:
+        row = connection.execute(
+            text("SELECT * FROM food_item WHERE id = :f"), {"f": food_id}
+        ).one()
+        links = connection.execute(
+            text(
+                "SELECT 'category', food_category_id FROM food_item_category"
+                " WHERE food_item_id = :f UNION ALL"
+                " SELECT 'allergen', allergen_id FROM food_item_allergen WHERE food_item_id = :f"
+                " ORDER BY 1, 2"
+            ),
+            {"f": food_id},
+        ).all()
+    return tuple(row), tuple(map(tuple, links))
+
+
+def test_two_loads_never_touch_an_own_food_with_a_database_name(db, food_seed):
+    """D29: an own food is never matched, changed, labelled or unlinked by the seed."""
+    run(db, food_seed)
+    own = own_food(db, "Tofu")
+    unnamed = own_food(db, "Soy yoghurt")  # no database food of that name
+    before = {own: own_food_state(db, own), unnamed: own_food_state(db, unnamed)}
+    replace_line(food_seed / "food_item.csv", "Tofu,144,", "Tofu,150,")
+
+    changed = by_table(run(db, food_seed))
+    again = by_table(run(db, food_seed))
+
+    assert {f: own_food_state(db, f) for f in before} == before  # no label, Milk kept
+    assert (changed["food_item"].inserted, changed["food_item"].updated) == (0, 1)
+    assert changed[FOOD_LABEL_RESULT].inserted == 0
+    assert [again[t].unchanged for t in FOOD_TABLES] == [3, 3, 3]
+    assert again[FOOD_LABEL_RESULT].unchanged == 3  # database foods only
+    with db.connect() as connection:
+        kcal = connection.execute(
+            text("SELECT cals_per_100g FROM food_item WHERE name = 'Tofu' AND user_id IS NULL")
+        ).scalar_one()
+    assert kcal == 150
 
 
 def test_a_food_added_later_is_labelled_the_same_way(db, food_seed):

@@ -39,6 +39,10 @@ from app.db.enums import (
     PlanStatus,
 )
 
+# D29: NO ACTION foreign keys to food_item.id are checked at commit, so one
+# DELETE FROM app_user cascades cleanly; deleting an own food sets them IMMEDIATE.
+FOOD_REFERENCE = {"deferrable": True, "initially": "DEFERRED"}
+
 
 class FoodCategory(Base):
     __tablename__ = "food_category"
@@ -49,8 +53,27 @@ class FoodCategory(Base):
 
 
 class FoodItem(Base):
+    """`user_id` NULL: a database food (seeded); NOT NULL: an own food visible only to
+    that user and deleted with the account (D29, FR-P13)."""
+
     __tablename__ = "food_item"
     __table_args__ = (
+        Index(
+            "ux_food_item_library_name",
+            "name",
+            unique=True,
+            postgresql_where=text("user_id IS NULL"),
+        ),
+        # D29: unique among the user's active own foods; a deactivated one frees its name
+        Index(
+            "ux_food_item_custom_name",
+            "user_id",
+            text("lower(name)"),
+            unique=True,
+            postgresql_where=text("user_id IS NOT NULL AND is_active"),
+        ),
+        # the custom-name index skips inactive rows, so the cascade needs its own index
+        Index("ix_food_item_user_id", "user_id"),
         CheckConstraint("cals_per_100g >= 0"),
         CheckConstraint("protein_per_100g BETWEEN 0 AND 100"),
         CheckConstraint("fat_per_100g BETWEEN 0 AND 100"),
@@ -63,10 +86,16 @@ class FoodItem(Base):
             "default_portion_g BETWEEN min_portion_g AND max_portion_g",
             name="food_item_check1",
         ),
+        # D29: an own food is never recognised (algorithms.md 11)
+        CheckConstraint(
+            "user_id IS NULL OR recognition_label IS NULL",
+            name="food_item_custom_no_label_check",
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, Identity(always=False), primary_key=True)
-    name: Mapped[str] = mapped_column(String(150), unique=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"))
+    name: Mapped[str] = mapped_column(String(150))
     cals_per_100g: Mapped[Decimal] = mapped_column(Numeric(5, 2))
     protein_per_100g: Mapped[Decimal] = mapped_column(Numeric(5, 2))
     fat_per_100g: Mapped[Decimal] = mapped_column(Numeric(5, 2))
@@ -200,7 +229,9 @@ class MealFoodItem(Base):
     meal_id: Mapped[int] = mapped_column(
         ForeignKey("meal.id", ondelete="CASCADE"), primary_key=True
     )
-    food_item_id: Mapped[int] = mapped_column(ForeignKey("food_item.id"), primary_key=True)
+    food_item_id: Mapped[int] = mapped_column(
+        ForeignKey("food_item.id", **FOOD_REFERENCE), primary_key=True
+    )
     grams: Mapped[Decimal] = mapped_column(Numeric(6, 1))
 
 
@@ -258,5 +289,33 @@ class NutritionLogFoodItem(Base):
     nutrition_log_id: Mapped[int] = mapped_column(
         ForeignKey("nutrition_log.id", ondelete="CASCADE"), primary_key=True
     )
-    food_item_id: Mapped[int] = mapped_column(ForeignKey("food_item.id"), primary_key=True)
+    food_item_id: Mapped[int] = mapped_column(
+        ForeignKey("food_item.id", **FOOD_REFERENCE), primary_key=True
+    )
     grams: Mapped[Decimal] = mapped_column(Numeric(6, 1))
+
+
+class NutritionLogCustomItem(Base):
+    """A one-off product of a log, not saved as a food (D29, FR-P14, algorithms.md 13.5):
+    the values of the eaten amount, as entered."""
+
+    __tablename__ = "nutrition_log_custom_item"
+    __table_args__ = (
+        CheckConstraint("grams > 0"),
+        CheckConstraint("kcal >= 0"),
+        CheckConstraint("protein >= 0"),
+        CheckConstraint("fat >= 0"),
+        CheckConstraint("carbs >= 0"),
+        Index("ix_nutrition_log_custom_item_nutrition_log_id", "nutrition_log_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, Identity(always=False), primary_key=True)
+    nutrition_log_id: Mapped[int] = mapped_column(
+        ForeignKey("nutrition_log.id", ondelete="CASCADE")
+    )
+    name: Mapped[str] = mapped_column(String(150))
+    grams: Mapped[Decimal | None] = mapped_column(Numeric(6, 1))
+    kcal: Mapped[Decimal] = mapped_column(Numeric(6, 2))
+    protein: Mapped[Decimal] = mapped_column(Numeric(6, 2))
+    fat: Mapped[Decimal] = mapped_column(Numeric(6, 2))
+    carbs: Mapped[Decimal] = mapped_column(Numeric(6, 2))
