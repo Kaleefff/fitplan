@@ -1485,7 +1485,12 @@ export interface paths {
         put?: never;
         /**
          * Push offline changes (NFR-OFF)
-         * @description Idempotent by `client_uuid`; optimistic concurrency via `base_updated_at`.
+         * @description Applies the items in array order, each in its own transaction, and answers one
+         *     result per item in the same order (`api-rules.md` "Sync", outcomes (a)-(g)).
+         *     Idempotent by `client_uuid`; optimistic concurrency by `base_updated_at`. A
+         *     rejected item never undoes another item. Only the request envelope (no items or
+         *     more than 200, an unknown `entity`, a malformed `client_uuid`) is a 422 for the
+         *     whole request; invalid `data` is a `rejected` result.
          */
         post: operations["syncPush"];
         delete?: never;
@@ -1501,7 +1506,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Pull server changes since a cursor (NFR-OFF) */
+        /**
+         * Pull server changes since a cursor (NFR-OFF)
+         * @description Changes of the user's workouts, nutrition logs and body metrics ordered by
+         *     (`updated_at`, entity, id), tombstones included, also without a cursor. The last
+         *     page's `next_cursor` lies 60 s before the database clock, so it may be earlier
+         *     than the cursor sent; the client stores it as given and applies changes by
+         *     `client_uuid`, newer `updated_at` wins.
+         */
         get: operations["syncPull"];
         put?: never;
         post?: never;
@@ -2493,42 +2505,162 @@ export interface components {
         };
         /** @enum {string} */
         SyncEntity: "workout" | "nutrition_log" | "body_metrics";
-        SyncChange: {
-            entity: components["schemas"]["SyncEntity"];
-            /** Format: uuid */
+        SyncPushItemBase: {
+            /**
+             * Format: uuid
+             * @description The entity's own `client_uuid`; `data.client_uuid` is omitted or equal
+             */
             client_uuid: string;
-            /** Format: date-time */
-            base_updated_at?: string | null;
             /** @default false */
             deleted: boolean;
-            /** @description WorkoutInput, NutritionLogInput or BodyMetricsInput */
-            data?: Record<string, never> | null;
+            /**
+             * Format: date-time
+             * @description Null for a create; for a delete or a body-metrics edit, the row's `updated_at`
+             *     from the last push result or pull (compared with microsecond precision)
+             */
+            base_updated_at?: string | null;
         };
+        WorkoutPushItem: components["schemas"]["SyncPushItemBase"] & {
+            /** @constant */
+            entity: "workout";
+            /** @description Null when `deleted` */
+            data?: components["schemas"]["WorkoutInput"] | null;
+        } & {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            entity: "workout";
+        };
+        NutritionLogPushItem: components["schemas"]["SyncPushItemBase"] & {
+            /** @constant */
+            entity: "nutrition_log";
+            /** @description Null when `deleted` */
+            data?: components["schemas"]["NutritionLogInput"] | null;
+        } & {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            entity: "nutrition_log";
+        };
+        BodyMetricsPushItem: components["schemas"]["SyncPushItemBase"] & {
+            /** @constant */
+            entity: "body_metrics";
+            /** @description Null when `deleted` */
+            data?: components["schemas"]["BodyMetricsInput"] | null;
+        } & {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            entity: "body_metrics";
+        };
+        /**
+         * @description One offline change. `data` is the Input schema of `entity`, as the online create
+         *     takes it, and follows the same rules and errors. Workout and nutrition logs are
+         *     append-only in sync (create and delete; an edit is a delete and a create); body
+         *     metrics can also be edited.
+         */
+        SyncPushItem: components["schemas"]["WorkoutPushItem"] | components["schemas"]["NutritionLogPushItem"] | components["schemas"]["BodyMetricsPushItem"];
         SyncPushRequest: {
-            changes: components["schemas"]["SyncChange"][];
+            changes: components["schemas"]["SyncPushItem"][];
+        };
+        /** @description A deleted row as `server_copy` */
+        SyncTombstone: {
+            /** Format: date-time */
+            deleted_at: string;
+            data: null;
         };
         SyncPushResult: {
             /** Format: uuid */
             client_uuid: string;
-            /** @enum {string} */
+            /**
+             * @description `applied`: the change was stored. `unchanged`: the server already had it.
+             *     `conflict`: the server copy wins (the client keeps `server_copy`).
+             *     `rejected`: invalid item (`error`), nothing stored.
+             * @enum {string}
+             */
             status: "applied" | "unchanged" | "conflict" | "rejected";
-            server_copy?: Record<string, never> | null;
-            error?: components["schemas"]["Error"] | null;
+            /**
+             * Format: date-time
+             * @description `applied` and `unchanged`: the row's current `updated_at`, the item's next
+             *     `base_updated_at` (null for a delete of an unknown `client_uuid`). Null for
+             *     `conflict` and `rejected`.
+             */
+            updated_at: string | null;
+            /**
+             * @description `conflict` only: the server's row in the GET shape of the entity, or a
+             *     tombstone; for a body-metrics day conflict, the live row of that day. Null
+             *     otherwise.
+             */
+            server_copy: components["schemas"]["Workout"] | components["schemas"]["NutritionLog"] | components["schemas"]["BodyMetrics"] | components["schemas"]["SyncTombstone"] | null;
+            /**
+             * @description `rejected` only: the online endpoint's error, `details[].field` relative to the
+             *     item (`data.exercises.0.sets.0.reps`, `base_updated_at`). Null otherwise.
+             */
+            error: components["schemas"]["Error"] | null;
         };
         SyncPushResponse: {
             results: components["schemas"]["SyncPushResult"][];
         };
+        SyncChangeBase: {
+            /** Format: uuid */
+            client_uuid: string;
+            /** Format: date-time */
+            updated_at: string;
+            /**
+             * Format: date-time
+             * @description Set for a tombstone, whose `data` is null
+             */
+            deleted_at: string | null;
+        };
+        WorkoutChange: components["schemas"]["SyncChangeBase"] & {
+            /** @constant */
+            entity: "workout";
+            data: components["schemas"]["Workout"] | null;
+        } & {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            entity: "workout";
+        };
+        NutritionLogChange: components["schemas"]["SyncChangeBase"] & {
+            /** @constant */
+            entity: "nutrition_log";
+            data: components["schemas"]["NutritionLog"] | null;
+        } & {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            entity: "nutrition_log";
+        };
+        BodyMetricsChange: components["schemas"]["SyncChangeBase"] & {
+            /** @constant */
+            entity: "body_metrics";
+            data: components["schemas"]["BodyMetrics"] | null;
+        } & {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            entity: "body_metrics";
+        };
+        /**
+         * @description One pulled change. A live row's `data` has the GET shape of `entity`; a tombstone
+         *     has `deleted_at` and `data: null`. A pulled item is not pushed back as is: the app
+         *     builds the push `data` (the Input schema) from its own data.
+         */
+        SyncChange: components["schemas"]["WorkoutChange"] | components["schemas"]["NutritionLogChange"] | components["schemas"]["BodyMetricsChange"];
         SyncPullResponse: {
-            changes: {
-                entity: components["schemas"]["SyncEntity"];
-                /** Format: uuid */
-                client_uuid: string;
-                /** Format: date-time */
-                updated_at: string;
-                /** Format: date-time */
-                deleted_at?: string | null;
-                data?: Record<string, never> | null;
-            }[];
+            /**
+             * @description Ordered by (`updated_at`, entity, id); within one `updated_at` the entities
+             *     come as `body_metrics`, `nutrition_log`, `workout`
+             */
+            changes: components["schemas"]["SyncChange"][];
+            /** @description Opaque; store it as given and send it with the next pull */
             next_cursor: string;
             has_more: boolean;
         };
@@ -5037,7 +5169,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Per-item result */
+            /** @description One result per item, in request order */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -5053,9 +5185,13 @@ export interface operations {
     syncPull: {
         parameters: {
             query?: {
-                /** @description Opaque cursor from the previous pull; omit for a full download */
+                /**
+                 * @description Opaque `next_cursor` of the previous pull; omit for a full download. A cursor
+                 *     the server did not make is 422 `validation_error` at `query.cursor`.
+                 */
                 cursor?: string;
-                limit?: components["parameters"]["Limit"];
+                /** @description Changes per page across all entities */
+                limit?: number;
             };
             header?: never;
             path?: never;

@@ -1924,10 +1924,13 @@ paths:
       tags: [sync]
       operationId: syncPush
       summary: Push offline changes (NFR-OFF)
-      description: Idempotent by `client_uuid`; optimistic concurrency via `base_updated_at`.
-      x-todo:
-        - "DB: client_uuid, updated_at, deleted_at on workout_log, nutrition_log, body_metrics (D-01 #20)"
-        - "Item payloads are defined after D-07"
+      description: |
+        Applies the items in array order, each in its own transaction, and answers one
+        result per item in the same order (`api-rules.md` "Sync", outcomes (a)-(g)).
+        Idempotent by `client_uuid`; optimistic concurrency by `base_updated_at`. A
+        rejected item never undoes another item. Only the request envelope (no items or
+        more than 200, an unknown `entity`, a malformed `client_uuid`) is a 422 for the
+        whole request; invalid `data` is a `rejected` result.
       requestBody:
         required: true
         content:
@@ -1935,7 +1938,7 @@ paths:
             schema: { $ref: "#/components/schemas/SyncPushRequest" }
       responses:
         "200":
-          description: Per-item result
+          description: One result per item, in request order
           content:
             application/json:
               schema: { $ref: "#/components/schemas/SyncPushResponse" }
@@ -1947,12 +1950,23 @@ paths:
       tags: [sync]
       operationId: syncPull
       summary: Pull server changes since a cursor (NFR-OFF)
+      description: |
+        Changes of the user's workouts, nutrition logs and body metrics ordered by
+        (`updated_at`, entity, id), tombstones included, also without a cursor. The last
+        page's `next_cursor` lies 60 s before the database clock, so it may be earlier
+        than the cursor sent; the client stores it as given and applies changes by
+        `client_uuid`, newer `updated_at` wins.
       parameters:
         - name: cursor
           in: query
-          description: Opaque cursor from the previous pull; omit for a full download
+          description: |
+            Opaque `next_cursor` of the previous pull; omit for a full download. A cursor
+            the server did not make is 422 `validation_error` at `query.cursor`.
           schema: { type: string }
-        - $ref: "#/components/parameters/Limit"
+        - name: limit
+          in: query
+          description: Changes per page across all entities
+          schema: { type: integer, minimum: 1, maximum: 100, default: 100 }
       responses:
         "200":
           description: Changes and the next cursor
@@ -3397,37 +3411,127 @@ components:
               type: array
               items: { $ref: "#/components/schemas/Report" }
 
-    # ------------------------------------------------------------ sync (shape only, details in D-07)
+    # ------------------------------------------------------------ sync (api-rules.md "Sync")
     SyncEntity:
       type: string
       enum: [workout, nutrition_log, body_metrics]
-    SyncChange:
+    SyncPushItemBase:
       type: object
       required: [entity, client_uuid]
       properties:
-        entity: { $ref: "#/components/schemas/SyncEntity" }
-        client_uuid: { type: string, format: uuid }
-        base_updated_at: { type: [string, "null"], format: date-time }
+        client_uuid:
+          type: string
+          format: uuid
+          description: The entity's own `client_uuid`; `data.client_uuid` is omitted or equal
         deleted: { type: boolean, default: false }
-        data:
-          type: [object, "null"]
-          description: WorkoutInput, NutritionLogInput or BodyMetricsInput
+        base_updated_at:
+          type: [string, "null"]
+          format: date-time
+          description: |
+            Null for a create; for a delete or a body-metrics edit, the row's `updated_at`
+            from the last push result or pull (compared with microsecond precision)
+    WorkoutPushItem:
+      allOf:
+        - $ref: "#/components/schemas/SyncPushItemBase"
+        - type: object
+          required: [entity]
+          properties:
+            entity: { type: string, const: workout }
+            data:
+              description: Null when `deleted`
+              oneOf:
+                - $ref: "#/components/schemas/WorkoutInput"
+                - type: "null"
+    NutritionLogPushItem:
+      allOf:
+        - $ref: "#/components/schemas/SyncPushItemBase"
+        - type: object
+          required: [entity]
+          properties:
+            entity: { type: string, const: nutrition_log }
+            data:
+              description: Null when `deleted`
+              oneOf:
+                - $ref: "#/components/schemas/NutritionLogInput"
+                - type: "null"
+    BodyMetricsPushItem:
+      allOf:
+        - $ref: "#/components/schemas/SyncPushItemBase"
+        - type: object
+          required: [entity]
+          properties:
+            entity: { type: string, const: body_metrics }
+            data:
+              description: Null when `deleted`
+              oneOf:
+                - $ref: "#/components/schemas/BodyMetricsInput"
+                - type: "null"
+    SyncPushItem:
+      description: |
+        One offline change. `data` is the Input schema of `entity`, as the online create
+        takes it, and follows the same rules and errors. Workout and nutrition logs are
+        append-only in sync (create and delete; an edit is a delete and a create); body
+        metrics can also be edited.
+      oneOf:
+        - $ref: "#/components/schemas/WorkoutPushItem"
+        - $ref: "#/components/schemas/NutritionLogPushItem"
+        - $ref: "#/components/schemas/BodyMetricsPushItem"
+      discriminator:
+        propertyName: entity
+        mapping:
+          workout: "#/components/schemas/WorkoutPushItem"
+          nutrition_log: "#/components/schemas/NutritionLogPushItem"
+          body_metrics: "#/components/schemas/BodyMetricsPushItem"
     SyncPushRequest:
       type: object
       required: [changes]
       properties:
         changes:
           type: array
+          minItems: 1
           maxItems: 200
-          items: { $ref: "#/components/schemas/SyncChange" }
+          items: { $ref: "#/components/schemas/SyncPushItem" }
+    SyncTombstone:
+      type: object
+      description: A deleted row as `server_copy`
+      required: [deleted_at, data]
+      properties:
+        deleted_at: { type: string, format: date-time }
+        data: { type: "null" }
     SyncPushResult:
       type: object
-      required: [client_uuid, status]
+      required: [client_uuid, status, updated_at, server_copy, error]
       properties:
         client_uuid: { type: string, format: uuid }
-        status: { type: string, enum: [applied, unchanged, conflict, rejected] }
-        server_copy: { type: [object, "null"] }
+        status:
+          type: string
+          enum: [applied, unchanged, conflict, rejected]
+          description: |
+            `applied`: the change was stored. `unchanged`: the server already had it.
+            `conflict`: the server copy wins (the client keeps `server_copy`).
+            `rejected`: invalid item (`error`), nothing stored.
+        updated_at:
+          type: [string, "null"]
+          format: date-time
+          description: |
+            `applied` and `unchanged`: the row's current `updated_at`, the item's next
+            `base_updated_at` (null for a delete of an unknown `client_uuid`). Null for
+            `conflict` and `rejected`.
+        server_copy:
+          description: |
+            `conflict` only: the server's row in the GET shape of the entity, or a
+            tombstone; for a body-metrics day conflict, the live row of that day. Null
+            otherwise.
+          oneOf:
+            - $ref: "#/components/schemas/Workout"
+            - $ref: "#/components/schemas/NutritionLog"
+            - $ref: "#/components/schemas/BodyMetrics"
+            - $ref: "#/components/schemas/SyncTombstone"
+            - type: "null"
         error:
+          description: |
+            `rejected` only: the online endpoint's error, `details[].field` relative to the
+            item (`data.exercises.0.sets.0.reps`, `base_updated_at`). Null otherwise.
           oneOf:
             - $ref: "#/components/schemas/Error"
             - type: "null"
@@ -3438,20 +3542,75 @@ components:
         results:
           type: array
           items: { $ref: "#/components/schemas/SyncPushResult" }
+    SyncChangeBase:
+      type: object
+      required: [entity, client_uuid, updated_at, deleted_at]
+      properties:
+        client_uuid: { type: string, format: uuid }
+        updated_at: { type: string, format: date-time }
+        deleted_at:
+          type: [string, "null"]
+          format: date-time
+          description: Set for a tombstone, whose `data` is null
+    WorkoutChange:
+      allOf:
+        - $ref: "#/components/schemas/SyncChangeBase"
+        - type: object
+          required: [entity, data]
+          properties:
+            entity: { type: string, const: workout }
+            data:
+              oneOf:
+                - $ref: "#/components/schemas/Workout"
+                - type: "null"
+    NutritionLogChange:
+      allOf:
+        - $ref: "#/components/schemas/SyncChangeBase"
+        - type: object
+          required: [entity, data]
+          properties:
+            entity: { type: string, const: nutrition_log }
+            data:
+              oneOf:
+                - $ref: "#/components/schemas/NutritionLog"
+                - type: "null"
+    BodyMetricsChange:
+      allOf:
+        - $ref: "#/components/schemas/SyncChangeBase"
+        - type: object
+          required: [entity, data]
+          properties:
+            entity: { type: string, const: body_metrics }
+            data:
+              oneOf:
+                - $ref: "#/components/schemas/BodyMetrics"
+                - type: "null"
+    SyncChange:
+      description: |
+        One pulled change. A live row's `data` has the GET shape of `entity`; a tombstone
+        has `deleted_at` and `data: null`. A pulled item is not pushed back as is: the app
+        builds the push `data` (the Input schema) from its own data.
+      oneOf:
+        - $ref: "#/components/schemas/WorkoutChange"
+        - $ref: "#/components/schemas/NutritionLogChange"
+        - $ref: "#/components/schemas/BodyMetricsChange"
+      discriminator:
+        propertyName: entity
+        mapping:
+          workout: "#/components/schemas/WorkoutChange"
+          nutrition_log: "#/components/schemas/NutritionLogChange"
+          body_metrics: "#/components/schemas/BodyMetricsChange"
     SyncPullResponse:
       type: object
       required: [changes, next_cursor, has_more]
       properties:
         changes:
           type: array
-          items:
-            type: object
-            required: [entity, client_uuid, updated_at]
-            properties:
-              entity: { $ref: "#/components/schemas/SyncEntity" }
-              client_uuid: { type: string, format: uuid }
-              updated_at: { type: string, format: date-time }
-              deleted_at: { type: [string, "null"], format: date-time }
-              data: { type: [object, "null"] }
-        next_cursor: { type: string }
+          description: |
+            Ordered by (`updated_at`, entity, id); within one `updated_at` the entities
+            come as `body_metrics`, `nutrition_log`, `workout`
+          items: { $ref: "#/components/schemas/SyncChange" }
+        next_cursor:
+          type: string
+          description: Opaque; store it as given and send it with the next pull
         has_more: { type: boolean }

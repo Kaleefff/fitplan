@@ -89,9 +89,49 @@ def _conflict(message: str, field: str) -> AppError:
     )
 
 
+def _check_date(values: MetricsIn, timezone: str, now: datetime) -> None:
+    tomorrow = now.astimezone(ZoneInfo(timezone)).date() + timedelta(days=1)
+    if values.measured_on > tomorrow:
+        raise AppError(
+            422,
+            ErrorCode.VALIDATION_ERROR,
+            "Request validation failed",
+            [{"field": "body.measured_on", "code": "future_date", "message": "After tomorrow"}],
+        )
+
+
 class BodyMetricsService:
     def __init__(self, unit_of_work: BodyMetricsUnitOfWork) -> None:
         self._unit_of_work = unit_of_work
+
+    async def write_in(
+        self,
+        store: BodyMetricsStore,
+        user_id: int,
+        values: MetricsIn,
+        client_uuid: uuid.UUID,
+        metrics_id: int | None,
+        timezone: str,
+        now: datetime,
+    ) -> MetricsView:
+        """A synced create (`metrics_id` None) or edit (B-27) in the caller's transaction.
+        The caller holds `lock_user` and has checked that no other live row is on the day;
+        the row keeps `client_uuid` (sync never rewrites it, api-rules.md "Sync" (f))."""
+        _check_date(values, timezone, now)
+        newest_before = await store.newest(user_id)
+        if metrics_id is None:
+            metrics_id = await store.insert(user_id, values, client_uuid)
+        else:
+            await store.replace(user_id, metrics_id, values, client_uuid)
+        await self._sync_profile(store, user_id, newest_before, metrics_id)
+        return await store.get(user_id, metrics_id)
+
+    async def delete_in(self, store: BodyMetricsStore, user_id: int, metrics_id: int) -> None:
+        """Soft-deletes a live row in the caller's transaction (online and B-27); the
+        caller holds `lock_user`. Deleting the newest restores the previous weight."""
+        newest_before = await store.newest(user_id)
+        await store.soft_delete(user_id, metrics_id)
+        await self._sync_profile(store, user_id, newest_before, metrics_id)
 
     async def save(
         self,
@@ -101,14 +141,7 @@ class BodyMetricsService:
         timezone: str,
         now: datetime,
     ) -> MetricsView:
-        tomorrow = now.astimezone(ZoneInfo(timezone)).date() + timedelta(days=1)
-        if values.measured_on > tomorrow:
-            raise AppError(
-                422,
-                ErrorCode.VALIDATION_ERROR,
-                "Request validation failed",
-                [{"field": "body.measured_on", "code": "future_date", "message": "After tomorrow"}],
-            )
+        _check_date(values, timezone, now)
         async with self._unit_of_work() as store:
             await store.lock_user(user_id)  # one writer per user: one live row per day
             newest_before = await store.newest(user_id)
@@ -139,9 +172,7 @@ class BodyMetricsService:
             row = await store.get(user_id, metrics_id)
             if row is None or row.deleted:
                 raise AppError(404, ErrorCode.NOT_FOUND, "Not found")
-            newest_before = await store.newest(user_id)
-            await store.soft_delete(user_id, metrics_id)
-            await self._sync_profile(store, user_id, newest_before, metrics_id)
+            await self.delete_in(store, user_id, metrics_id)
 
     async def history(
         self, user_id: int, date_from: date | None, date_to: date | None

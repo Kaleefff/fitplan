@@ -46,6 +46,7 @@ from app.db.repositories.recognition_store import SqlRecognitionStore
 from app.db.repositories.refresh_tokens import SqlRefreshTokenRepository
 from app.db.repositories.reports import SqlReportStore
 from app.db.repositories.schedule import SqlScheduleUnitOfWork
+from app.db.repositories.sync import SqlSyncItemUnitOfWork
 from app.db.repositories.training_plans import SqlTrainingPlanUnitOfWork
 from app.db.repositories.users import SqlUserRepository
 from app.db.repositories.workouts import SqlWorkoutUnitOfWork
@@ -121,6 +122,7 @@ def api(migrated_db, buffer, tmp_path) -> Iterator[TestClient]:  # noqa: F811
         nutrition_logs=SqlNutritionLogUnitOfWork(factory),
         custom_exercises=SqlCustomExerciseRepository(factory),
         custom_foods=SqlCustomFoodRepository(factory),
+        sync=SqlSyncItemUnitOfWork(factory),
     )
     # used only on the TestClient's event loop
     mongo = AsyncMongoClient(**get_settings().mongo_client_kwargs(), serverSelectionTimeoutMS=1000)
@@ -346,9 +348,28 @@ def _photo_meals(api, headers) -> None:
 def _fill_every_table(api, headers, today: date) -> int:
     """Through the API, the rows a demo persona does not have; returns the custom
     exercise id."""
+    # The custom exercise swapped in below takes its slot's primary muscle group, and a
+    # swap to an exercise whose primary group is injured is 422 excluded_by_injury. The
+    # next session depends on the weekday, so the slot is the first one not training the
+    # injured group (1); if every slot trains group 1, another group is injured.
+    session = _ok(api.get("/api/v1/sessions/next", headers=headers))["session"]
+    primaries = [
+        _scalar(
+            "SELECT muscle_group_id FROM exercise_muscle_group"
+            " WHERE exercise_id = :e AND is_primary",
+            e=e["exercise_id"],
+        )
+        for e in session["exercises"]
+    ]
+    injured = 1
+    if set(primaries) == {injured}:
+        injured = _scalar("SELECT min(id) FROM muscle_group WHERE id <> :g", g=injured)
+    slot, primary = next(
+        (e, p) for e, p in zip(session["exercises"], primaries, strict=True) if p != injured
+    )
     injury = {
         "injury_type_id": 1,
-        "affected_muscle_group_id": 1,
+        "affected_muscle_group_id": injured,
         "severity": "mild",
         "start_date": today.isoformat(),
     }
@@ -378,12 +399,6 @@ def _fill_every_table(api, headers, today: date) -> int:
 
     # a custom exercise swapped into the plan (session_exercise.exercise_id and
     # original_exercise_id, the deferred FKs of D26) and logged in a workout
-    session = _ok(api.get("/api/v1/sessions/next", headers=headers))["session"]
-    slot = session["exercises"][0]
-    primary = _scalar(
-        "SELECT muscle_group_id FROM exercise_muscle_group WHERE exercise_id = :e AND is_primary",
-        e=slot["exercise_id"],
-    )
     custom = _ok(
         api.post(
             "/api/v1/exercises",

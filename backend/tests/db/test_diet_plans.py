@@ -29,6 +29,7 @@ from app.db.repositories.recognition_store import SqlRecognitionStore
 from app.db.repositories.refresh_tokens import SqlRefreshTokenRepository
 from app.db.repositories.reports import SqlReportStore
 from app.db.repositories.schedule import SqlScheduleUnitOfWork
+from app.db.repositories.sync import SqlSyncItemUnitOfWork
 from app.db.repositories.training_plans import SqlTrainingPlanUnitOfWork
 from app.db.repositories.users import SqlUserRepository
 from app.db.repositories.workouts import SqlWorkoutUnitOfWork
@@ -117,6 +118,7 @@ def api(seeded) -> Iterator[TestClient]:
         nutrition_logs=SqlNutritionLogUnitOfWork(factory),
         custom_exercises=SqlCustomExerciseRepository(factory),
         custom_foods=SqlCustomFoodRepository(factory),
+        sync=SqlSyncItemUnitOfWork(factory),
     )
     app = create_app(
         settings=make_settings(), health_checker=FakeHealthChecker(), repositories=repositories

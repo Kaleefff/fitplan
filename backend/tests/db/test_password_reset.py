@@ -31,6 +31,7 @@ from app.db.repositories.recognition_store import SqlRecognitionStore
 from app.db.repositories.refresh_tokens import SqlRefreshTokenRepository
 from app.db.repositories.reports import SqlReportStore
 from app.db.repositories.schedule import SqlScheduleUnitOfWork
+from app.db.repositories.sync import SqlSyncItemUnitOfWork
 from app.db.repositories.training_plans import SqlTrainingPlanUnitOfWork
 from app.db.repositories.users import SqlUserRepository
 from app.db.repositories.workouts import SqlWorkoutUnitOfWork
@@ -102,6 +103,7 @@ def api(migrated_db, inbox) -> Iterator[TestClient]:  # noqa: F811
         nutrition_logs=SqlNutritionLogUnitOfWork(factory),
         custom_exercises=SqlCustomExerciseRepository(factory),
         custom_foods=SqlCustomFoodRepository(factory),
+        sync=SqlSyncItemUnitOfWork(factory),
     )
     settings = make_settings(smtp_host="127.0.0.1", smtp_port=inbox[1])
     app = create_app(

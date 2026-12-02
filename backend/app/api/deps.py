@@ -25,6 +25,7 @@ from app.services.profile import ProfileService
 from app.services.recognition import RecognitionService
 from app.services.reports import ReportService
 from app.services.schedule import ScheduleService
+from app.services.sync import SyncService
 from app.services.training_plans import TrainingPlanService
 from app.services.workouts import WorkoutService
 
@@ -106,6 +107,10 @@ def get_custom_food_service(request: Request) -> CustomFoodService:
 
 def get_nutrition_log_service(request: Request) -> NutritionLogService:
     return request.app.state.nutrition_log_service
+
+
+def get_sync_service(request: Request) -> SyncService:
+    return request.app.state.sync_service
 
 
 def get_recognition_service(request: Request) -> RecognitionService:
