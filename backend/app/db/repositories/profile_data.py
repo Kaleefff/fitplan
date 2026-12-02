@@ -29,8 +29,8 @@ _ID_COLUMNS = {
     "injury_type": (InjuryType.id, None),
     "muscle_group": (MuscleGroup.id, None),
     "allergen": (Allergen.id, None),
-    # excluded foods only filter the generator, which reads database foods only (D29)
-    # TODO(questions.md [DB-18] exclude-own-food)
+    # excluded foods only filter the generator, which reads database foods only (D29,
+    # api-rules.md "Own foods")
     "active_food": (FoodItem.id, and_(FoodItem.is_active, database_food())),
 }
 

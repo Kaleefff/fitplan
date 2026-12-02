@@ -8,12 +8,12 @@ the training store rewrites its orders (ORDER_OFFSET, see training_plans.py).
 """
 
 from collections import defaultdict
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Collection, Sequence
 from contextlib import asynccontextmanager
 from datetime import date, time
 from decimal import Decimal
 
-from sqlalchemy import delete, exists, select, update
+from sqlalchemy import ColumnElement, delete, exists, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db.enums import DietType as DbDietType
@@ -65,18 +65,28 @@ class SqlDietPlanStore:
 
     async def foods(self) -> list[FoodInfo]:
         """Database foods only (D29): the generator (5.2) and single-food suggestions (10)
-        never use an own food. TODO(questions.md [B-31] own-plan-meal-suggestions): the
-        meals of an own plan need their own foods too."""
+        never use an own food. The meals of an own plan read theirs with `foods_by_id`
+        (10 step 1)."""
+        return await self._food_infos(database_food())
+
+    async def foods_by_id(self, user_id: int, food_ids: Collection[int]) -> list[FoodInfo]:
+        """The given foods that the user may see: database foods and the user's own,
+        active or not (D29; meal suggestions of an own plan, 10 step 1). Another user's
+        own food is left out, like a missing one."""
+        if not food_ids:
+            return []
+        return await self._food_infos(FoodItem.id.in_(list(food_ids)), food_visible_to(user_id))
+
+    async def _food_infos(self, *where: ColumnElement[bool]) -> list[FoodInfo]:
+        """Foods with their allergens, by id: one query for each."""
         allergens = defaultdict(set)
         for food_id, allergen_id in await self._session.execute(
             select(FoodItemAllergen.food_item_id, FoodItemAllergen.allergen_id)
             .join(FoodItem, FoodItem.id == FoodItemAllergen.food_item_id)
-            .where(database_food())
+            .where(*where)
         ):
             allergens[food_id].add(allergen_id)
-        rows = await self._session.scalars(
-            select(FoodItem).where(database_food()).order_by(FoodItem.id)
-        )
+        rows = await self._session.scalars(select(FoodItem).where(*where).order_by(FoodItem.id))
         return [
             FoodInfo(
                 id=f.id,

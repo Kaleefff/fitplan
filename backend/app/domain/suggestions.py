@@ -2,10 +2,12 @@
 
 Pure functions: the caller loads the active diet plan, today's planned meals, the ids
 of the planned meals already logged today, the food catalogue, the user's allergens
-and excluded foods, and what is left of today's targets.
+and excluded foods, and what is left of today's targets. For an own plan (`source`
+custom, 13.2) it also loads the foods of today's planned meals, own foods included.
 """
 
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -97,9 +99,18 @@ def suggest_meals(
     diet_type: DietType,
     allergen_ids: frozenset[int],
     excluded_food_ids: frozenset[int],
+    custom_plan: bool = False,
+    planned_foods: Sequence[FoodInfo] = (),
 ) -> Suggestions:
     """`remaining` = today's targets - today's logs (may be negative); `meal_types` are
-    the slots of the active plan, a single food has to fit one of them (5.2)."""
+    the slots of the active plan, a single food has to fit one of them (5.2).
+
+    Step 1: a planned meal of a generated plan is a candidate while every food is
+    allowed by 5.2 (`foods`, the database foods). In an own plan (`custom_plan`) a food
+    counts as allowed while it is active and has none of the user's allergens, database
+    and own foods alike; `planned_foods` are the foods of its meals, as the user sees
+    them. Single-food candidates are always `foods` (D29).
+    """
     shown = tuple(max(value, 0.0) for value in remaining)
     remaining_kcal = remaining[0]
     if remaining_kcal < SUGGESTION_MIN_REMAINING_KCAL:
@@ -115,6 +126,17 @@ def suggest_meals(
             food, meal_type, diet_type, allergen_ids, excluded_food_ids
         )
 
+    planned_by_id = {food.id: food for food in planned_foods}
+
+    def allowed_in_own_plan(food_id: int) -> bool:
+        food = planned_by_id.get(food_id)
+        return food is not None and food.is_active and not food.allergen_ids & allergen_ids
+
+    def meal_allowed(meal: PlannedMealInfo) -> bool:
+        if custom_plan:
+            return all(allowed_in_own_plan(food_id) for food_id, _ in meal.items)
+        return all(allowed(food_id, meal.meal_type) for food_id, _ in meal.items)
+
     candidates = [
         Suggestion(
             SuggestionKind.PLANNED_MEAL,
@@ -125,8 +147,7 @@ def suggest_meals(
             meal.nutrition,
         )
         for meal in planned_meals
-        if meal.id not in logged_meal_ids
-        and all(allowed(food_id, meal.meal_type) for food_id, _ in meal.items)
+        if meal.id not in logged_meal_ids and meal_allowed(meal)
     ]
     for food in foods:
         if any(allowed(food.id, meal_type) for meal_type in meal_types):

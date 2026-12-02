@@ -53,6 +53,7 @@ const log = (extra: Partial<NutritionLog>): NutritionLog => ({
     { food_item_id: 1, name: 'Oats', grams: 80 },
     { food_item_id: 2, name: 'Milk', grams: 250 },
   ],
+  custom_items: [],
   ...extra,
 });
 

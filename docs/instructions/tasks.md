@@ -377,7 +377,7 @@ Done: results table with pass or fail per NFR.
 Do: replace the mock with the real stack together with APP, fix contract drift, run scenarios S1–S3 (chapter 6.1), the FR-P2 property test and the FR-A4 negative test, complete pytest coverage.
 Done: every FR in the matrix below has a passing test or a recorded defect.
 
-**T-05 · Security review** · API · Do: the `api-rules.md` checklist: user A cannot read user B (custom exercises included, FR-P10), token tampering, brute force, reset enumeration, upload abuse, injection, HTTPS only. Done: no open high or critical finding.
+**T-05 · Security review** · API · Do: the `api-rules.md` checklist: user A cannot read user B (custom exercises and own foods included, FR-P10, FR-P13), token tampering, brute force, reset enumeration, upload abuse, injection, HTTPS only. Done: no open high or critical finding.
 
 **M-21 · Performance and compatibility** · APP · Reqs: NFR-PERF, NFR-COMP. Done: interactions ≤ 300 ms on the reference device; release build ~200 MB or less.
 

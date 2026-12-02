@@ -1,9 +1,11 @@
-"""Exercise and food libraries (B-08, B-09, B-29; FR-P8, FR-P10, FR-A1).
+"""Exercise and food libraries (B-08, B-09, B-29, B-31; FR-P8, FR-P10, FR-P13, FR-A1).
 
 Lists are ordered by name, then id. Exercises are the library's and the user's own custom
-ones (`is_custom`, D26); only the owner may change or delete a custom exercise.
+ones (`is_custom`, D26); only the owner may change or delete a custom exercise. Foods are
+the database's and the user's own ones (`is_custom`, D29), the same way.
 """
 
+from decimal import Decimal
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Path, Query, Response
@@ -15,20 +17,33 @@ from pydantic import (
     field_validator,
     model_validator,
 )
+from pydantic_core import PydanticCustomError
 
 from app.api.deps import (
     CurrentUser,
     get_current_user,
     get_custom_exercise_service,
+    get_custom_food_service,
     get_library_service,
 )
 from app.core.errors import VALIDATION_ERROR_RESPONSE, Error
 from app.db.enums import DifficultyLevel as DbLevel
 from app.db.enums import EquipmentType
 from app.db.repositories.custom_exercises import CustomExerciseIn, MuscleGroupsIn
+from app.db.repositories.custom_foods import CustomFoodIn
 from app.db.repositories.library import ExerciseRow, FoodRow
-from app.domain.constants import DifficultyLevel, Equipment
+from app.domain.constants import (
+    OWN_FOOD_KCAL_MAX,
+    OWN_FOOD_MACRO_G_MAX,
+    OWN_FOOD_NAME_MAX,
+    OWN_FOOD_SERVING_G_MAX,
+    OWN_FOOD_SERVING_G_MIN,
+    DifficultyLevel,
+    Equipment,
+)
+from app.domain.rounding import round_half_up
 from app.services.custom_exercises import CustomExerciseService
+from app.services.custom_foods import CustomFoodService
 from app.services.library import LibraryService
 
 router = APIRouter(tags=["library"])
@@ -41,6 +56,7 @@ FoodId = Annotated[int, Path(ge=1, le=INT_MAX)]
 UNAUTHORIZED = {"model": Error, "description": "Missing, expired or invalid token"}
 NOT_FOUND = {"model": Error, "description": "Not found"}
 Custom = Annotated[CustomExerciseService, Depends(get_custom_exercise_service)]
+OwnFoods = Annotated[CustomFoodService, Depends(get_custom_food_service)]
 GroupId = Annotated[int, Field(ge=1, le=INT_MAX)]
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
 # TODO(questions.md [B-29] custom-exercise-text): optional, stored as ""
@@ -112,6 +128,7 @@ class FoodItemOut(BaseModel):
     portion_step_g: float
     category_ids: list[int]
     allergen_ids: list[int]
+    is_custom: bool = Field(description="The user's own food (FR-P13)")
 
     @classmethod
     def of(cls, row: FoodRow) -> "FoodItemOut":
@@ -132,6 +149,7 @@ class FoodItemOut(BaseModel):
             portion_step_g=float(row.portion_step_g),
             category_ids=list(row.category_ids),
             allergen_ids=list(row.allergen_ids),
+            is_custom=row.is_custom,
         )
 
 
@@ -372,12 +390,17 @@ async def list_exercise_alternatives(
 async def list_foods(
     user: User,
     service: Service,
+    custom_only: Annotated[
+        bool, Query(description='Only the user\'s own foods ("My foods")')
+    ] = False,
     q: Annotated[str | None, Query(max_length=150)] = None,
     category_id: Annotated[int | None, Query(ge=1, le=INT_MAX)] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0, le=INT_MAX)] = 0,
 ) -> FoodPage:
-    page = await service.foods(user.id, q=q, category_id=category_id, limit=limit, offset=offset)
+    page = await service.foods(
+        user.id, custom_only=custom_only, q=q, category_id=category_id, limit=limit, offset=offset
+    )
     return FoodPage(
         total=page.total,
         limit=page.limit,
@@ -394,6 +417,160 @@ async def list_foods(
 )
 async def get_food(food_id: FoodId, user: User, service: Service) -> FoodItemOut:
     return FoodItemOut.of(await service.food(user.id, food_id))
+
+
+# ---------------------------------------------------------------- own foods (B-31)
+
+FoodName = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=OWN_FOOD_NAME_MAX)
+]
+Kcal100g = Annotated[float, Field(ge=0, le=float(OWN_FOOD_KCAL_MAX))]
+Macro100g = Annotated[float, Field(ge=0, le=float(OWN_FOOD_MACRO_G_MAX))]
+Serving = Annotated[
+    float, Field(ge=float(OWN_FOOD_SERVING_G_MIN), le=float(OWN_FOOD_SERVING_G_MAX))
+]
+AllergenId = Annotated[int, Field(ge=1, le=INT_MAX)]
+
+
+def _value(number: float, places: int) -> Decimal:
+    """As stored: per 100 g to 2 places, the serving to 0.1 g, half up."""
+    return round_half_up(Decimal(str(number)), places)
+
+
+def _unique_allergens(values: list[int] | None) -> list[int] | None:
+    if values is not None and len(set(values)) != len(values):
+        raise ValueError("An allergen is listed twice")
+    return values
+
+
+class CustomFoodBody(BaseModel):
+    """Values per 100 g (algorithms.md 13.4); the app converts per-serving values."""
+
+    name: FoodName
+    cals_per_100g: Kcal100g
+    protein_per_100g: Macro100g
+    fat_per_100g: Macro100g
+    carbs_per_100g: Macro100g
+    serving_g: Serving | None = None
+    is_vegetarian: bool = False
+    is_vegan: bool = False
+    allergen_ids: list[AllergenId] = Field(default_factory=list)
+
+    _unique = field_validator("allergen_ids")(_unique_allergens)
+
+    @field_validator("is_vegan")
+    @classmethod
+    def _vegan_is_vegetarian(cls, value: bool, info: ValidationInfo) -> bool:
+        if value and not info.data.get("is_vegetarian", False):
+            raise PydanticCustomError("vegan_not_vegetarian", "A vegan food is also vegetarian")
+        return value
+
+    @model_validator(mode="after")
+    def _macros_at_most_100(self) -> "CustomFoodBody":
+        macros = (self.protein_per_100g, self.fat_per_100g, self.carbs_per_100g)
+        if sum(_value(m, 2) for m in macros) > OWN_FOOD_MACRO_G_MAX:
+            raise PydanticCustomError(
+                "macros_over_100", "Protein + fat + carbs must be at most 100 g per 100 g"
+            )
+        return self
+
+    def to_input(self) -> CustomFoodIn:
+        return CustomFoodIn(
+            name=self.name,
+            cals_per_100g=_value(self.cals_per_100g, 2),
+            protein_per_100g=_value(self.protein_per_100g, 2),
+            fat_per_100g=_value(self.fat_per_100g, 2),
+            carbs_per_100g=_value(self.carbs_per_100g, 2),
+            is_vegetarian=self.is_vegetarian,
+            is_vegan=self.is_vegan,
+            serving_g=None if self.serving_g is None else _value(self.serving_g, 1),
+            allergen_ids=tuple(self.allergen_ids),
+        )
+
+
+class CustomFoodPatchBody(BaseModel):
+    """At least one field; a field that is sent may not be null, except `serving_g`
+    (null: a 100 g portion). The checks apply to the food after the change."""
+
+    name: FoodName = Field(default=None)
+    cals_per_100g: Kcal100g = Field(default=None)
+    protein_per_100g: Macro100g = Field(default=None)
+    fat_per_100g: Macro100g = Field(default=None)
+    carbs_per_100g: Macro100g = Field(default=None)
+    serving_g: Serving | None = None
+    is_vegetarian: bool = Field(default=None)
+    is_vegan: bool = Field(default=None)
+    allergen_ids: list[AllergenId] = Field(default=None, description="Replaces the whole set")
+
+    _unique = field_validator("allergen_ids")(_unique_allergens)
+
+    @model_validator(mode="after")
+    def _some_field(self) -> "CustomFoodPatchBody":
+        if not self.model_fields_set:
+            raise ValueError("At least one field is required")
+        return self
+
+    def changes(self) -> dict[str, object]:
+        """The sent food fields, as the repository stores them (not the allergens)."""
+        values: dict[str, object] = {}
+        for field in self.model_fields_set - {"allergen_ids"}:
+            value = getattr(self, field)
+            if field == "serving_g":
+                value = None if value is None else _value(value, 1)
+            elif field.endswith("_per_100g"):
+                value = _value(value, 2)
+            values[field] = value
+        return values
+
+
+@router.post(
+    "/foods",
+    operation_id="createCustomFood",
+    summary="Add an own food (FR-P13)",
+    status_code=201,
+    responses={
+        **VALIDATION_ERROR_RESPONSE,
+        401: UNAUTHORIZED,
+        409: _write_error("An active own food of the user has this name, or the limit is reached"),
+    },
+)
+async def create_custom_food(body: CustomFoodBody, user: User, service: OwnFoods) -> FoodItemOut:
+    return FoodItemOut.of(await service.create(user.id, body.to_input()))
+
+
+@router.patch(
+    "/foods/{food_id}",
+    operation_id="updateCustomFood",
+    summary="Edit an own food (FR-P13)",
+    responses={
+        **VALIDATION_ERROR_RESPONSE,
+        401: UNAUTHORIZED,
+        404: _write_error("No active own food of the user (database foods are read-only)"),
+        409: _write_error("An active own food of the user has this name"),
+    },
+)
+async def update_custom_food(
+    food_id: FoodId, body: CustomFoodPatchBody, user: User, service: OwnFoods
+) -> FoodItemOut:
+    allergens = body.allergen_ids if "allergen_ids" in body.model_fields_set else None
+    return FoodItemOut.of(await service.update(user.id, food_id, body.changes(), allergens))
+
+
+@router.delete(
+    "/foods/{food_id}",
+    operation_id="deleteCustomFood",
+    summary="Delete an own food; one in use is deactivated (FR-P13, D29)",
+    status_code=204,
+    response_class=Response,
+    responses={
+        **VALIDATION_ERROR_RESPONSE,
+        401: UNAUTHORIZED,
+        404: _write_error("No active own food of the user (database foods are read-only)"),
+    },
+)
+async def delete_custom_food(food_id: FoodId, user: User, service: OwnFoods) -> Response:
+    await service.delete(user.id, food_id)
+    return Response(status_code=204)
 
 
 @router.get(

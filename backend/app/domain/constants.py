@@ -109,6 +109,18 @@ OWN_MACRO_G_MIN, OWN_MACRO_G_MAX = Decimal("0"), Decimal("600")
 MACROS_MISMATCH_SHARE = Decimal("0.10")  # |4P + 4C + 9F - kcal| <= max(10 % of kcal, 50 kcal)
 MACROS_MISMATCH_MIN_KCAL = Decimal("50")
 
+# "Own foods" (FR-P13; 13.4): per 100 g
+OWN_FOOD_NAME_MAX = 150
+OWN_FOOD_KCAL_MAX = Decimal("900")
+OWN_FOOD_MACRO_G_MAX = Decimal("100")  # protein, fat and carbs each, and their sum
+OWN_FOOD_SERVING_G_MIN, OWN_FOOD_SERVING_G_MAX = Decimal("1"), Decimal("2000")
+
+# "One-off items" (FR-P14; 13.5): the eaten amount
+ONE_OFF_ITEMS_MAX = 20  # per log
+ONE_OFF_KCAL_MAX = Decimal("5000")
+ONE_OFF_MACRO_G_MAX = Decimal("500")
+ONE_OFF_GRAMS_MIN, ONE_OFF_GRAMS_MAX = Decimal("0.1"), Decimal("5000")
+
 # --- Section 1: BMR sex constant (Mifflin-St Jeor) -------------------------
 BMR_SEX_CONSTANT = {
     Sex.MALE: Decimal("5"),

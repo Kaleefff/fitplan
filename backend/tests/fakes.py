@@ -172,6 +172,7 @@ def fake_repositories(**overrides: object) -> Repositories:
         "library": _no_workout_store,
         "nutrition_logs": _no_workout_store,
         "custom_exercises": _no_workout_store,
+        "custom_foods": _no_workout_store,
         **overrides,
     }
     return Repositories(**values)

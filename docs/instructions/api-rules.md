@@ -68,12 +68,15 @@ The endpoint and field names are a proposal; the B-30 contract PR fixes them (`d
 
 ## Own foods (FR-P13, P14, post-course)
 
-The endpoint and field names are a proposal; the B-31 contract PR fixes them, the sync shapes included. Rules: `algorithms.md` 13.4, 13.5, D29.
+Contract: `docs/api/openapi.yaml` (B-31), the sync shapes included through `NutritionLogInput` and `NutritionLog`. Rules: `algorithms.md` 13.4, 13.5, D29.
 
 - Ownership as D26: every food read returns `user_id IS NULL OR user_id = current user`. Another user's food answers like a missing one: 404 on reads, 422 `validation_error` with `details[].code` `not_found` in a log (`unknown_food` in a plan).
 - `POST /foods`, `PATCH /foods/{id}`, `DELETE /foods/{id}` for the owner only; a database food gives 404 on writes. A name already used by one of the user's active own foods is 409 `conflict` (`details[].code` `duplicate`); more than 500 active own foods is 409 `conflict` (`details[].code` `limit_reached`), as for custom exercises. `DELETE` is 204 whether the food is deleted or deactivated.
+- A deactivated own food is gone for its owner too: `GET`, `PATCH` and `DELETE` answer 404, and its name is free again for a new own food. Logs and plan meals that use it keep showing its name.
+- Values are per 100 g. 422 `validation_error` with `details[].code` `macros_over_100` when protein + fat + carbs is above 100, `vegan_not_vegetarian` when vegan is set without vegetarian (13.4; on `PATCH`, for the food after the change), and `not_found` on `body.allergen_ids` for an unknown allergen.
+- `PUT /users/me/excluded-foods` takes database foods only: an own food id answers like an unknown one (422 `not_found`), because excluded foods only filter the generator (5.2, D29). `GET` still returns the user's list.
 - `GET /foods` gains `is_custom` on each food and the filter `custom_only`, as `/exercises`. Inactive own foods are hidden like any inactive food (Conventions).
-- `NutritionLogInput` gains `custom_items[]` (name, grams, kcal, protein, fat, carbs). `items` may be empty, but a log with no item at all is 422. The response returns the one-off items ordered by id. `PATCH` replaces them when `custom_items` is sent.
+- `NutritionLogInput` gains `custom_items[]` (name, grams, kcal, protein, fat, carbs). `items` may be empty, but a log with no item at all is 422 `empty_log` on `body.items`. The response returns the one-off items ordered by id. `PATCH` replaces them when `custom_items` is sent; the kind not sent keeps its stored values.
 - "Save for later" is `POST /foods` followed by a normal log item; there is no combined endpoint.
 
 ## Logs (FR-A2, A3, R1 data)

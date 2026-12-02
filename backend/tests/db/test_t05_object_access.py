@@ -1,5 +1,5 @@
 """T-05 security review on PostgreSQL (tasks.md T-05): user A cannot read user B, custom
-exercises included (FR-P10), and injection into queries.
+exercises (FR-P10) and own foods (FR-P13) included, and injection into queries.
 
 Ann creates one row of every kind the API stores per user; Bob reads her ids and his lists.
 Every read answers exactly as for a missing row (api-rules.md "Conventions"). Recognitions
@@ -129,6 +129,20 @@ def ann_rows(api) -> tuple[dict, dict]:
         ),
         201,
     )["id"]
+    ids["food"] = _ok(
+        api.post(
+            f"{V1}/foods",
+            json={
+                "name": "Ann's protein bar",
+                "cals_per_100g": 500,
+                "protein_per_100g": 20,
+                "fat_per_100g": 18,
+                "carbs_per_100g": 60,
+            },
+            headers=ann,
+        ),
+        201,
+    )["id"]
     ids["report"] = _ok(
         api.post(
             f"{V1}/reports",
@@ -164,6 +178,7 @@ def test_bob_cannot_read_any_of_anns_rows(api, ann_rows):
         f"/training-plans/{ids['training_plan']}",
         f"/diet-plans/{ids['diet_plan']}",
         f"/exercises/{ids['exercise']}",
+        f"/foods/{ids['food']}",
         f"/exercises/{ids['exercise']}/alternatives",
         f"/exercises/{ids['slot_exercise']}/alternatives?session_exercise_id={ids['slot']}",
         f"/reports/{ids['report']}",
@@ -178,6 +193,7 @@ def test_bob_cannot_read_any_of_anns_rows(api, ann_rows):
     assert _ok(api.get(f"{V1}/exercises/{ids['exercise']}", headers=ann))["name"] == (
         "Ann's towel row"
     )
+    assert _ok(api.get(f"{V1}/foods/{ids['food']}", headers=ann))["name"] == "Ann's protein bar"
 
 
 def test_bobs_lists_never_contain_anns_rows(api, ann_rows):
@@ -197,6 +213,8 @@ def test_bobs_lists_never_contain_anns_rows(api, ann_rows):
     assert items("/reminders") == []
     assert items("/exercises", custom_only="true") == []
     assert ids["exercise"] not in [e["id"] for e in items("/exercises", q="towel", limit=100)]
+    assert items("/foods", custom_only="true") == []
+    assert ids["food"] not in [f["id"] for f in items("/foods", q="protein bar", limit=100)]
     assert api.get(f"{V1}/training-plans/active", headers=bob).status_code == 404
     assert api.get(f"{V1}/diet-plans/active", headers=bob).status_code == 404
     assert api.get(f"{V1}/sessions/next", headers=bob).status_code == 404

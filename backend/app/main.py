@@ -23,6 +23,7 @@ from app.services.analytics import AnalyticsService
 from app.services.auth import AuthService
 from app.services.body_metrics import BodyMetricsService
 from app.services.custom_exercises import CustomExerciseService
+from app.services.custom_foods import CustomFoodService
 from app.services.diet_plans import DietPlanService
 from app.services.health import DependencyHealthChecker, HealthChecker
 from app.services.library import LibraryService
@@ -126,6 +127,9 @@ def create_app(
     app.state.library_service = LibraryService(repositories.library, repositories.training_plans)
     app.state.custom_exercise_service = CustomExerciseService(
         repositories.custom_exercises, repositories.library
+    )
+    app.state.custom_food_service = CustomFoodService(
+        repositories.custom_foods, repositories.library
     )
     app.state.nutrition_log_service = NutritionLogService(repositories.nutrition_logs)
     app.state.recognition_service = RecognitionService(

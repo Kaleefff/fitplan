@@ -252,4 +252,4 @@ Limits in section 0 ("Own plans", "Own targets", "Own foods", "One-off items"). 
 
 | Items | Totals |
 | --- | --- |
-| 100 g of "Chicken breast, roasted" (165 kcal, P 31.00, F 3.57, C 0) + one-off "Chocolate bar" (244 kcal, P 4.3, F 12.0, C 30.5) | 409 kcal, P 35.3, F 15.6, C 30.5 |
+| 100 g of "Chicken breast, roasted" (165 kcal, P 31.00, F 3.57, C 0) + one-off "Chocolate bar" (244 kcal, P 4.3, F 12.0, C 30.5) | 409 kcal, P 35.30, F 15.57, C 30.50 (stored to 2 places, `api-rules.md` "Logs") |

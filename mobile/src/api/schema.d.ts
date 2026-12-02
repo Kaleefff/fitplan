@@ -325,6 +325,8 @@ export interface paths {
          * Replace the excluded food list
          * @description Duplicate ids are dropped. An unknown or inactive id is 422 with
          *     `details[].code` `not_found`, and nothing changes (api-rules.md Profile).
+         *     Database foods only: an own food id (FR-P13) answers like an unknown one,
+         *     because excluded foods only filter the generator (api-rules.md "Own foods").
          */
         put: operations["putExcludedFoods"];
         post?: never;
@@ -480,10 +482,25 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Food database with nutrition per 100 g (FR-P8) */
+        /**
+         * Food database with nutrition per 100 g (FR-P8)
+         * @description Database foods and the user's own active foods (FR-P13, D29), mixed in one
+         *     order; another user's own food is never listed. Inactive foods are hidden.
+         */
         get: operations["listFoods"];
         put?: never;
-        post?: never;
+        /**
+         * Add an own food (FR-P13)
+         * @description Values per 100 g; the app converts per-serving values (algorithms.md 13.4).
+         *     Stored with `diet_role` other, every meal type, `default_portion_g` = `serving_g`
+         *     (else 100), portions 1-2000 g in steps of 1, no category. Visible only to its
+         *     author (api-rules.md "Own foods"). 409 `conflict` with detail `duplicate` on
+         *     `body.name` when one of the user's active own foods has the name (any case), or
+         *     detail `limit_reached` above 500 active own foods. 422 `vegan_not_vegetarian`
+         *     (vegan without vegetarian), `macros_over_100` (protein + fat + carbs above 100 g
+         *     per 100 g) and `not_found` on `body.allergen_ids` for an unknown allergen.
+         */
+        post: operations["createCustomFood"];
         delete?: never;
         options?: never;
         head?: never;
@@ -501,15 +518,31 @@ export interface paths {
         };
         /**
          * Food detail
-         * @description An inactive food is 404, as an unknown one (api-rules.md Conventions).
+         * @description An inactive food and another user's own food are 404, as an unknown one
+         *     (api-rules.md Conventions, "Own foods").
          */
         get: operations["getFood"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete an own food (FR-P13)
+         * @description 204 either way (D29): a food that a log (deleted ones included) or a plan meal
+         *     uses is deactivated and keeps its name in them; an unused one is deleted. After
+         *     either, the food is 404 for its owner too and its name is free. 404 for a
+         *     database food, another user's food and a deactivated own food.
+         */
+        delete: operations["deleteCustomFood"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Edit an own food (FR-P13)
+         * @description At least one field; a field that is sent may not be null, except `serving_g`
+         *     (null: a 100 g portion). `allergen_ids` replaces the whole set. Stored log totals
+         *     and meal planned values keep their values (algorithms.md 13.4). 404 for a
+         *     database food, another user's food and a deactivated own food; 409 for a taken
+         *     name; 422 as for create, checked on the food after the change.
+         */
+        patch: operations["updateCustomFood"];
         trace?: never;
     };
     "/food-categories": {
@@ -1201,7 +1234,14 @@ export interface paths {
         /** Nutrition log history */
         get: operations["listNutritionLogs"];
         put?: never;
-        /** Log a meal manually, with hunger levels (FR-A3) */
+        /**
+         * Log a meal manually, with hunger levels (FR-A3, FR-P14)
+         * @description Food items and one-off items (`custom_items`, algorithms.md 13.5), at least one in
+         *     total, else 422 `empty_log` on `body.items`. Totals are the rounded food items plus
+         *     the one-off items; a total above 9999.99 is 422 `too_large`. A food of the
+         *     database or one of the user's own foods; another user's own food is 422
+         *     `not_found`, as an unknown one.
+         */
         post: operations["createNutritionLog"];
         delete?: never;
         options?: never;
@@ -1227,7 +1267,10 @@ export interface paths {
         head?: never;
         /**
          * Correct a nutrition log (FR-A3)
-         * @description When `items` is sent it replaces all items and the totals are recomputed.
+         * @description `items` and `custom_items` each replace all items of their kind when sent; the
+         *     kind not sent keeps its stored values (food items are not repriced, algorithms.md
+         *     13.4) and the totals are recomputed. A log left without any item is 422
+         *     `empty_log`.
          */
         patch: operations["updateNutritionLog"];
         trace?: never;
@@ -1749,6 +1792,44 @@ export interface components {
             category_ids: number[];
             /** @description Ascending; ids of `GET /allergens` */
             allergen_ids: number[];
+            /** @description The user's own food (FR-P13) */
+            is_custom: boolean;
+        };
+        /**
+         * @description Values per 100 g (algorithms.md 0, 13.4); protein + fat + carbs at most 100
+         *     (422 `macros_over_100`); vegan needs vegetarian (422 `vegan_not_vegetarian`).
+         */
+        CustomFoodInput: {
+            /** @description Trimmed */
+            name: string;
+            cals_per_100g: number;
+            protein_per_100g: number;
+            fat_per_100g: number;
+            carbs_per_100g: number;
+            /** @description The default portion; null or absent is 100 g */
+            serving_g?: number | null;
+            /** @default false */
+            is_vegetarian: boolean;
+            /** @default false */
+            is_vegan: boolean;
+            /**
+             * @description Ids of `GET /allergens`
+             * @default []
+             */
+            allergen_ids: number[];
+        };
+        /** @description The fields of CustomFoodInput, all optional; the checks apply to the food after the change. */
+        CustomFoodPatch: {
+            name?: string;
+            cals_per_100g?: number;
+            protein_per_100g?: number;
+            fat_per_100g?: number;
+            carbs_per_100g?: number;
+            serving_g?: number | null;
+            is_vegetarian?: boolean;
+            is_vegan?: boolean;
+            /** @description Replaces the whole set */
+            allergen_ids?: number[];
         };
         FoodPage: components["schemas"]["PageMeta"] & {
             items: components["schemas"]["FoodItem"][];
@@ -2193,6 +2274,27 @@ export interface components {
             food_item_id: number;
             grams: number;
         };
+        /** @description A one-off product, not saved as a food (FR-P14, algorithms.md 13.5); the values of the eaten amount */
+        NutritionLogCustomItemInput: {
+            /** @description Trimmed */
+            name: string;
+            grams?: number | null;
+            kcal: number;
+            protein: number;
+            fat: number;
+            carbs: number;
+        };
+        /** @description Stored as entered, values to 2 places and grams to 0.1 */
+        NutritionLogCustomItem: {
+            id: number;
+            name: string;
+            grams: number | null;
+            kcal: number;
+            protein: number;
+            fat: number;
+            carbs: number;
+        };
+        /** @description At least one item in total, food or one-off (422 `empty_log`) */
         NutritionLogInput: {
             /**
              * Format: uuid
@@ -2205,7 +2307,10 @@ export interface components {
             planned_meal_id?: number | null;
             hunger_level_before?: number | null;
             hunger_level_after?: number | null;
-            items: components["schemas"]["NutritionLogItemInput"][];
+            /** @description Food items; absent means none */
+            items?: components["schemas"]["NutritionLogItemInput"][];
+            /** @description One-off items (FR-P14); absent means none */
+            custom_items?: components["schemas"]["NutritionLogCustomItemInput"][];
         };
         NutritionLogPatch: {
             /** Format: date */
@@ -2214,8 +2319,10 @@ export interface components {
             planned_meal_id?: number | null;
             hunger_level_before?: number | null;
             hunger_level_after?: number | null;
-            /** @description Replaces all items */
+            /** @description Replaces all food items */
             items?: components["schemas"]["NutritionLogItemInput"][];
+            /** @description Replaces all one-off items */
+            custom_items?: components["schemas"]["NutritionLogCustomItemInput"][];
         };
         NutritionLog: {
             id: number;
@@ -2238,6 +2345,8 @@ export interface components {
             /** Format: date-time */
             logged_at: string;
             items: components["schemas"]["MealFoodItem"][];
+            /** @description One-off items, by id (FR-P14) */
+            custom_items: components["schemas"]["NutritionLogCustomItem"][];
         };
         NutritionLogPage: components["schemas"]["PageMeta"] & {
             items: components["schemas"]["NutritionLog"][];
@@ -3356,6 +3465,8 @@ export interface operations {
     listFoods: {
         parameters: {
             query?: {
+                /** @description Only the user's own foods ("My foods") */
+                custom_only?: boolean;
                 q?: string;
                 category_id?: number;
                 limit?: components["parameters"]["Limit"];
@@ -3377,6 +3488,33 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            422: components["responses"]["ValidationError"];
+        };
+    };
+    createCustomFood: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomFoodInput"];
+            };
+        };
+        responses: {
+            /** @description The new food */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodItem"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationError"];
         };
     };
@@ -3402,6 +3540,59 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationError"];
+        };
+    };
+    deleteCustomFood: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                food_id: components["parameters"]["FoodId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted or deactivated */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationError"];
+        };
+    };
+    updateCustomFood: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                food_id: components["parameters"]["FoodId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CustomFoodPatch"];
+            };
+        };
+        responses: {
+            /** @description The changed food */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoodItem"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationError"];
         };
     };
