@@ -347,7 +347,7 @@ Done: S-01 a forged or expired provider token is rejected and an existing email 
 Do: `app/db/repositories/sync.py`: change feed of `workout_log`, `nutrition_log` and `body_metrics` for one user after a cursor, ordered by (`updated_at`, kind, id), `limit` across kinds, tombstones (soft-deleted rows) included without data, a has-more flag, the last page's cursor from the database clock (`api-rules.md` Sync); lookup by `client_uuid` including tombstones, locked for update, for push conflicts; every write that changes a log's child rows (sets, items) also updates the parent row so `updated_at` moves; migration with an index (`user_id`, `updated_at`, `id`) on the three tables; the feed added to `app/db/query_review.py`.
 Done: paging with equal timestamps returns every row once and in order; a delete comes back once as a tombstone; a row committed late (`updated_at` up to 60 s before the last cursor) is returned by the next pull; another user's rows never appear; the number of queries per page does not grow with the page size; no sequential scan with `enable_seqscan = off`.
 
-**B-27 · Sync endpoints** · API (Kyryl, D31) · Reqs: NFR-OFF · Depends: DB-13, B-15, B-17, B-21 · Status: built (`app/api/v1/sync.py`, `app/services/sync.py`, `tests/db/test_sync_api.py`); open points in `questions.md` [B-27] and [B-27, M-20].
+**B-27 · Sync endpoints** · API (Kyryl, D31) · Reqs: NFR-OFF · Depends: DB-13, B-15, B-17, B-21 · Status: PR #138, open (`app/api/v1/sync.py`, `app/services/sync.py`, `tests/db/test_sync_api.py`); open points in `questions.md` [B-27] and [B-27, M-20].
 Do: `POST /sync/push` and `GET /sync/pull` on DB-13 by `api-rules.md` Sync; push applies each item in its own transaction through the same services as the online endpoints (validation, totals, personal records) but never adapts the plan; contract PR with this task, reviewed by API and APP: item payloads, results and cursor errors, `updated_at` in `SyncPushResult`, the pull `limit` default of 100, and removal of the `x-todo` of `/sync/push` and the "D-07" comment on the sync schemas.
 Done: S-02; replaying the same push gives `unchanged` for every item and changes no row; a stale `base_updated_at` gives `conflict` with `server_copy`; a malformed cursor gives 422; 201 items give 422.
 
@@ -399,11 +399,11 @@ After 6 Dec (besides stage 6): **W-01** thesis documentation in Polish (diagrams
 
 Post-course features (D28, D29) with the split of D30: Kyryl writes the DATA and API tasks, Oleksandr the APP tasks, and every PR is reviewed by another member. Order: D-10, DB-19, DB-17 → B-30, DB-18 → B-31. APP starts each task after the matching contract PR is merged.
 
-**D-10 · Spec for own plans, own foods and sports supplements** · DATA (D30), reviewed by API and APP · Reqs: FR-P11–P16 · Depends: T-08
+**D-10 · Spec for own plans, own foods and sports supplements** · DATA (D30), reviewed by API and APP · Reqs: FR-P11–P16 · Depends: T-08 · Status: merged (PR #131).
 Do: `requirements.md` FR-P11–P16; D28–D30; `algorithms.md` 13 and the changes in 0, 4.6, 5.2, 6 and 10; `api-rules.md` "Own plans", "Own foods" and the Plans and Sync bullets; this stage. No code and no contract change.
 Done: every new ID is cited consistently; API and APP approved.
 
-**DB-19 · Sports supplements seed** · DATA · Reqs: FR-P15, P8 · Depends: DB-04
+**DB-19 · Sports supplements seed** · DATA · Reqs: FR-P15, P8 · Depends: DB-04 · Status: merged (PR #133).
 Do: the category "Sports supplements", given as a second category to the 4 existing rows (Protein bar, Whey protein powder, Soy protein powder, Sports drink; their values and portions unchanged). 11 new rows: whey isolate, casein, pea, rice and egg white protein powder, mass gainer, dextrose, energy gel, ready-to-drink protein shake, electrolyte powder, collagen peptides. Values per 100 g from FDC SR Legacy or FNDDS, else from Branded Foods: one product per brand, each passing the kcal rule of `algorithms.md` 0 on its own; the per-nutrient median of 5 products when at least 5 brands qualify, otherwise 3; values as FDC stores them; a food with fewer than 3 qualifying brands is left out. The products' ids are listed in `source` (the loader's `source` format gains `FDC:<id1>;<id2>;<id3>`, at least 3 ids, for these rows). Generic names only; allergens and the vegetarian and vegan flags filled; `recognition_label` as A-01; `food_coverage.md` regenerated. The new dairy-role powders join the breakfast and snack rotation of `algorithms.md` 5.3, so generated diets change.
 
 | Rows | Role, meal types | Portion g (min–max, step) |
@@ -418,19 +418,19 @@ Do: the category "Sports supplements", given as a second category to the 4 exist
 
 Done: `food_check` passes; two loads give identical data; the B-12 property test still passes; a sample is spot-checked against its source.
 
-**DB-17 · Own plans: data layer** · DATA · Reqs: FR-P11, P12, P16, U5 · Depends: DB-14, DB-16
+**DB-17 · Own plans: data layer** · DATA · Reqs: FR-P11, P12, P16, U5 · Depends: DB-14, DB-16 · Status: merged (PR #134).
 Do: a migration with the enum `plan_source` and `source plan_source NOT NULL DEFAULT 'generated'` on `training_plan` and `diet_plan`, and the models. Repositories: create an own draft from one structure (replacing the previous draft, D28); add and delete sessions; rename; merge-by-id replace of a session's exercises and of a diet day's meals (`algorithms.md` 13.3); update name, goal and targets; recompute `num_training_days`, `session_order`, `estimated_duration` and meal planned values; the query for the injury flag (4.3). Every write of an `exercise_id` checks D26 visibility; every write of a `food_item_id` checks visibility (D29) and `is_active`; writes are locked per user.
 Done: tests for a round trip with own exercises; another user's rows rejected; a merge keeps ids, adjustments and workout links; the last session and archived plans refused; the 13.1 vector; generate replacing an own draft; account deletion (`deletion_audit` clean); `query_review` with no sequential scan.
 
-**DB-18 · Own foods and one-off items: data layer** · DATA · Reqs: FR-P13, P14, U5, N3 · Depends: DB-06, DB-09
+**DB-18 · Own foods and one-off items: data layer** · DATA · Reqs: FR-P13, P14, U5, N3 · Depends: DB-06, DB-09 · Status: merged (PR #136).
 Do: a migration: `food_item.user_id` (FK to `app_user`, ON DELETE CASCADE, indexed); the name uniqueness split as migration 0004 did for exercises (database names unique; own names unique per user on `lower(name)` among active rows, D29); `meal_food_item.food_item_id` and `nutrition_log_food_item.food_item_id` `DEFERRABLE INITIALLY DEFERRED` (D29); the table `nutrition_log_custom_item` (id, `nutrition_log_id` FK ON DELETE CASCADE, `name` VARCHAR(150), `grams` NUMERIC(6,1) NULL and > 0, `kcal`, `protein`, `fat` and `carbs` NUMERIC(6,2) ≥ 0). An owner-scoped repository: create, update, delete or deactivate (D29), at most 500 active, allergens. `visible_to` applied to every food read. The generator's `foods()`, eligibility, single-food suggestions and the recognition label list limited to database foods. One-off items in logs, totals and the sync feed. The seed loader, its label fill included, limited to database rows. `deletion_audit`: `food_item`, `food_item_allergen` and `food_item_category` leave `REFERENCE_TABLES` (the coverage guard requires it), and `nutrition_log_custom_item` is covered.
 Done: tests for isolation; own foods never generated, suggested as single foods or labelled; deactivate versus delete; the 13.4 and 13.5 vectors; the account deletion audit; two seed loads leaving own foods untouched.
 
-**B-30 · Own plan endpoints** · API (Kyryl, D30) · Reqs: FR-P11, P12, P16, A4, A5 · Depends: DB-17, B-11, B-12, B-13
+**B-30 · Own plan endpoints** · API (Kyryl, D30) · Reqs: FR-P11, P12, P16, A4, A5 · Depends: DB-17, B-11, B-12, B-13 · Status: merged (PR #135).
 Do: a contract PR (`api-rules.md` "Own plans", reviewed by API and APP), then the services with the rules of `algorithms.md` 13.1–13.3 and a macro split domain function next to `calculate_targets` (section 2 steps 2–4 for a given kcal). Also the section 6 fixes for a planned single set and for bodyweight reps of 20 or more, the `PATCH /session-exercises` ranges and duration recompute, and the `session_order` recompute on a move (`api-rules.md` Plans). The code TODOs citing `questions.md [B-29] custom-exercise-generator` are removed (answered by D28).
 Done: the 13.1 and 13.2 vectors and vectors L and M pass; vector A adapts an own plan; a targets-only plan drives the daily summary, suggestions and compliance; 404 for other users' plans and sessions.
 
-**B-31 · Own food endpoints and one-off items** · API (Kyryl, D30) · Reqs: FR-P13, P14, N3 · Depends: DB-18, B-09, B-21
+**B-31 · Own food endpoints and one-off items** · API (Kyryl, D30) · Reqs: FR-P13, P14, N3 · Depends: DB-18, B-09, B-21 · Status: merged (PR #137).
 Do: a contract PR (`api-rules.md` "Own foods", the sync shapes included, reviewed by API and APP), then the services with the rules of `algorithms.md` 13.4 and 13.5, and own foods in the recognition pick (review and confirm).
 Done: the 13.4 and 13.5 vectors pass end to end; 404 for other users' foods, added to the T-05 checklist; a log with only one-off items counts in the daily summary and analytics.
 
@@ -445,6 +445,10 @@ Done: a targets-only plan drives the daily totals; displayed values equal the AP
 **M-27 · Own foods and quick add** · APP · Reqs: FR-P13, P14 · Depends: M-14, B-31 contract PR
 Do: an own-food form (per 100 g or per serving, converted as `algorithms.md` 13.4), a "My foods" filter, deleting an own food, a one-off item in a log with "save as own food". Built against the mock until B-31 is merged.
 Done: a logged own food and a one-off item show in the daily totals with the API's values.
+
+**D-11 · Documentation for stage 6 and offline sync** · DATA (Kyryl, D30, D31), reviewed by APP · Reqs: FR-P11–P16, NFR-OFF · Depends: D-10, DB-17–19, B-30, B-31, B-27
+Do: W-01 and W-02 for these features: `README.md` features; statuses in this file; `docs/database/erd/` (DBML); the thesis (`docs/Project_documentation.docx`): scope and team split, glossary, functional and non-functional requirements, user stories, use case scenarios, database schema, tools; PlantUML sources in `docs/diagrams/`.
+Done: the thesis describes only what is merged or in review, with the names of the specs; the document opens in Word; APP approved.
 
 ---
 

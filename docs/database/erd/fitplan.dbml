@@ -1,0 +1,624 @@
+// Fitplan: PostgreSQL schema (Alembic head 0009), generated from backend/app/db/models
+
+Enum adjustment_reason {
+  baseline
+  progression
+  reduce_high_rpe
+  reduce_incomplete_set
+}
+Enum body_region {
+  upper
+  lower
+  core
+}
+Enum diet_role {
+  protein
+  carb
+  vegetable
+  fruit
+  dairy
+  fat
+  dish
+  other
+}
+Enum diet_type {
+  omnivore
+  vegetarian
+  vegan
+}
+Enum difficulty_level {
+  beginner
+  intermediate
+  advanced
+}
+Enum equipment_type {
+  none
+  home
+  gym
+}
+Enum goal_type {
+  weight_loss
+  muscle_gain
+  strength
+  maintenance
+  general_fitness
+  endurance
+}
+Enum injury_severity {
+  mild
+  moderate
+  severe
+}
+Enum meal_type {
+  breakfast
+  lunch
+  dinner
+  snack
+}
+Enum notification_type {
+  meal_reminder
+  training_reminder
+  progress_update
+  achievement
+  motivational
+}
+Enum plan_source {
+  generated
+  custom
+}
+Enum plan_status {
+  draft
+  active
+  archived
+}
+Enum report_type {
+  weekly
+  monthly
+  custom
+}
+Enum sex_type {
+  male
+  female
+  other
+}
+
+Table app_user [headercolor: #F97316] {
+  id integer [pk]
+  email "varchar(100)" [unique, not null]
+  password_hash "varchar(255)"
+  name "varchar(100)" [not null]
+  surname "varchar(100)" [not null]
+  timezone "varchar(64)" [not null]
+  registration_date date [not null]
+  is_active boolean [not null]
+}
+
+Table user_profile [headercolor: #F97316] {
+  user_id integer [pk]
+  age smallint [not null]
+  sex sex_type [not null]
+  current_weight "numeric(5, 2)" [not null]
+  height smallint [not null]
+  activity_level_pal "numeric(4, 3)" [not null]
+  goal goal_type [not null]
+  experience_level difficulty_level [not null]
+  equipment equipment_type [not null]
+  target_value "numeric(5, 2)"
+  tdee integer [not null]
+  profile_update timestamptz [not null]
+}
+
+Table injury [headercolor: #F97316] {
+  id integer [pk]
+  user_id integer [not null]
+  injury_type_id integer [not null]
+  affected_muscle_group_id integer [not null]
+  severity injury_severity [not null]
+  start_date date [not null]
+  is_active boolean [not null]
+}
+
+Table user_allergen [headercolor: #F97316] {
+  user_id integer
+  allergen_id integer
+  indexes {
+    (user_id, allergen_id) [pk]
+  }
+}
+
+Table notification [headercolor: #F97316] {
+  id integer [pk]
+  user_id integer [not null]
+  message_type notification_type [not null]
+  scheduled_at timestamptz [not null]
+  message text [not null]
+  data jsonb
+  is_sent boolean [not null]
+  sent_at timestamptz
+  is_dismissed boolean [not null]
+}
+
+Table reminder [headercolor: #F97316] {
+  id integer [pk]
+  user_id integer [not null]
+  message_type notification_type [not null]
+  day_of_week smallint
+  time_of_day time [not null]
+  message "varchar(250)" [not null]
+  is_enabled boolean [not null]
+}
+
+Table device_push_token [headercolor: #F97316] {
+  id integer [pk]
+  user_id integer [not null]
+  token "varchar(255)" [unique, not null]
+  platform "varchar(10)" [not null]
+  created_at timestamptz [not null]
+  last_seen_at timestamptz [not null]
+}
+
+Table refresh_token [headercolor: #F97316] {
+  id bigint [pk]
+  user_id integer [not null]
+  family_id uuid [not null]
+  token_hash "char(64)" [unique, not null]
+  issued_at timestamptz [not null]
+  expires_at timestamptz [not null]
+  revoked_at timestamptz
+  replaced_by_id bigint
+}
+
+Table password_reset_token [headercolor: #F97316] {
+  id integer [pk]
+  user_id integer [not null]
+  token_hash "char(64)" [unique, not null]
+  created_at timestamptz [not null]
+  expires_at timestamptz [not null]
+  used_at timestamptz
+}
+
+Table oauth_identity [headercolor: #F97316] {
+  id integer [pk]
+  user_id integer [not null]
+  provider "varchar(10)" [not null]
+  subject "varchar(255)" [not null]
+  email "varchar(100)"
+  created_at timestamptz [not null]
+}
+
+Table diet_plan [headercolor: #EF4444] {
+  id integer [pk]
+  user_id integer [not null]
+  name "varchar(45)" [not null]
+  goal goal_type [not null]
+  diet_type diet_type [not null]
+  meals_per_day smallint [not null]
+  generated_at timestamptz [not null]
+  start_date date
+  end_date date
+  daily_cal_goal integer [not null]
+  protein_goal "numeric(6, 2)" [not null]
+  fat_goal "numeric(6, 2)" [not null]
+  carbs_goal "numeric(6, 2)" [not null]
+  status plan_status [not null]
+  source plan_source [not null, default: 'generated']
+  dietary_restrictions "varchar(500)"
+}
+
+Table meal [headercolor: #EF4444] {
+  id integer [pk]
+  diet_plan_id integer [not null]
+  day_index smallint [not null]
+  meal_type meal_type [not null]
+  meal_order smallint [not null]
+  planned_time time [not null]
+  planned_cals integer [not null]
+  planned_protein "numeric(6, 2)" [not null]
+  planned_fat "numeric(6, 2)" [not null]
+  planned_carbs "numeric(6, 2)" [not null]
+}
+
+Table meal_food_item [headercolor: #EF4444] {
+  meal_id integer
+  food_item_id integer
+  grams "numeric(6, 1)" [not null]
+  indexes {
+    (meal_id, food_item_id) [pk]
+  }
+}
+
+Table nutrition_log [headercolor: #EF4444] {
+  id integer [pk]
+  user_id integer [not null]
+  client_uuid uuid [not null]
+  log_date date [not null]
+  meal_type meal_type [not null]
+  planned_meal_id integer
+  meal_photo_url "varchar(250)"
+  ai_confidence "numeric(3, 2)"
+  ai_was_edited boolean
+  actual_cals "numeric(6, 2)" [not null]
+  actual_protein "numeric(6, 2)" [not null]
+  actual_fat "numeric(6, 2)" [not null]
+  actual_carbs "numeric(6, 2)" [not null]
+  hunger_level_before smallint
+  hunger_level_after smallint
+  logged_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  deleted_at timestamptz
+  indexes {
+    (user_id, updated_at, id) [name: 'ix_nutrition_log_user_updated', note: 'sync pull by cursor (0007, DB-13, NFR-OFF)']
+  }
+}
+
+Table nutrition_log_custom_item [headercolor: #EF4444, note: 'one-off product in a log (FR-P14)'] {
+  id integer [pk]
+  nutrition_log_id integer [not null]
+  name "varchar(150)" [not null]
+  grams "numeric(6, 1)"
+  kcal "numeric(6, 2)" [not null]
+  protein "numeric(6, 2)" [not null]
+  fat "numeric(6, 2)" [not null]
+  carbs "numeric(6, 2)" [not null]
+  indexes {
+    nutrition_log_id
+  }
+}
+
+Table nutrition_log_food_item [headercolor: #EF4444] {
+  nutrition_log_id integer
+  food_item_id integer
+  grams "numeric(6, 1)" [not null]
+  indexes {
+    (nutrition_log_id, food_item_id) [pk]
+  }
+}
+
+Table food_item [headercolor: #EF4444] {
+  id integer [pk]
+  user_id integer [note: 'NULL: database food; NOT NULL: own food (FR-P13, D29)']
+  name "varchar(150)" [not null, note: 'unique among database foods; per user lower(name) among active own foods']
+  cals_per_100g "numeric(5, 2)" [not null]
+  protein_per_100g "numeric(5, 2)" [not null]
+  fat_per_100g "numeric(5, 2)" [not null]
+  carbs_per_100g "numeric(5, 2)" [not null]
+  diet_role diet_role [not null]
+  suitable_meal_types "meal_type[]" [not null]
+  is_vegetarian boolean [not null]
+  is_vegan boolean [not null]
+  default_portion_g "numeric(6, 1)" [not null]
+  min_portion_g "numeric(6, 1)" [not null]
+  max_portion_g "numeric(6, 1)" [not null]
+  portion_step_g "numeric(5, 1)" [not null]
+  recognition_label "varchar(100)" [unique]
+  is_active boolean [not null]
+  indexes {
+    user_id
+  }
+}
+
+Table food_item_category [headercolor: #EF4444] {
+  food_item_id integer
+  food_category_id integer
+  indexes {
+    (food_item_id, food_category_id) [pk]
+  }
+}
+
+Table food_item_allergen [headercolor: #EF4444] {
+  food_item_id integer
+  allergen_id integer
+  indexes {
+    (food_item_id, allergen_id) [pk]
+  }
+}
+
+Table user_excluded_food [headercolor: #EF4444] {
+  user_id integer
+  food_item_id integer
+  indexes {
+    (user_id, food_item_id) [pk]
+  }
+}
+
+Table training_plan [headercolor: #2563EB] {
+  id integer [pk]
+  user_id integer [not null]
+  plan_name "varchar(45)" [not null]
+  goal goal_type [not null]
+  num_training_days smallint [not null]
+  experience_level difficulty_level [not null]
+  equipment equipment_type [not null]
+  skipped_muscle_group_ids "integer[]" [not null]
+  generated_at timestamptz [not null]
+  start_date date
+  end_date date
+  status plan_status [not null]
+  source plan_source [not null, default: 'generated']
+}
+
+Table training_session [headercolor: #2563EB] {
+  id integer [pk]
+  training_plan_id integer [not null]
+  session_order smallint [not null]
+  session_name "varchar(30)" [not null]
+  day_of_week smallint [not null]
+  estimated_duration smallint [not null]
+}
+
+Table session_exercise [headercolor: #2563EB] {
+  id integer [pk]
+  training_session_id integer [not null]
+  exercise_id integer [not null]
+  original_exercise_id integer
+  sort_order smallint [not null]
+  planned_sets smallint [not null]
+  planned_reps smallint [not null]
+  planned_weight "numeric(5, 2)"
+  rest_seconds smallint [not null]
+}
+
+Table workout_log [headercolor: #2563EB] {
+  id integer [pk]
+  user_id integer [not null]
+  client_uuid uuid [not null]
+  training_session_id integer
+  log_date date [not null]
+  rpe_rating smallint
+  logged_at timestamptz [not null]
+  updated_at timestamptz [not null]
+  deleted_at timestamptz
+  indexes {
+    (user_id, updated_at, id) [name: 'ix_workout_log_user_updated', note: 'sync pull by cursor (0007, DB-13, NFR-OFF)']
+  }
+}
+
+Table workout_log_exercise [headercolor: #2563EB] {
+  id integer [pk]
+  workout_log_id integer [not null]
+  exercise_id integer [not null]
+  session_exercise_id integer
+  sort_order smallint [not null]
+}
+
+Table workout_set [headercolor: #2563EB] {
+  id integer [pk]
+  workout_log_exercise_id integer [not null]
+  set_number smallint [not null]
+  reps smallint [not null]
+  weight "numeric(5, 2)" [not null]
+  completed boolean [not null]
+  rpe smallint
+}
+
+Table plan_adjustment [headercolor: #2563EB] {
+  id integer [pk]
+  session_exercise_id integer [not null]
+  workout_log_id integer [not null]
+  reason adjustment_reason [not null]
+  old_sets smallint [not null]
+  new_sets smallint [not null]
+  old_reps smallint [not null]
+  new_reps smallint [not null]
+  old_weight "numeric(5, 2)"
+  new_weight "numeric(5, 2)"
+  created_at timestamptz [not null]
+}
+
+Table exercise [headercolor: #2563EB] {
+  id integer [pk]
+  user_id integer
+  name "varchar(100)" [not null]
+  difficulty_level difficulty_level [not null]
+  equipment equipment_type [not null]
+  is_compound boolean [not null]
+  is_bodyweight boolean [not null]
+  description text [not null]
+  instruction text [not null]
+}
+
+Table exercise_muscle_group [headercolor: #2563EB] {
+  exercise_id integer
+  muscle_group_id integer
+  is_primary boolean [not null]
+  indexes {
+    (exercise_id, muscle_group_id) [pk]
+  }
+}
+
+Table injury_type_excluded_exercise [headercolor: #2563EB] {
+  injury_type_id integer
+  exercise_id integer
+  indexes {
+    (injury_type_id, exercise_id) [pk]
+  }
+}
+
+Table body_metrics [headercolor: #22C55E] {
+  id integer [pk]
+  user_id integer [not null]
+  measured_on date [not null]
+  weight "numeric(5, 2)" [not null]
+  chest "numeric(5, 2)"
+  waist "numeric(5, 2)"
+  thigh "numeric(5, 2)"
+  bicep "numeric(5, 2)"
+  hip "numeric(5, 2)"
+  calf "numeric(5, 2)"
+  fat_percentage "numeric(4, 2)"
+  recorded_at timestamptz [not null]
+  client_uuid uuid [not null]
+  updated_at timestamptz [not null]
+  deleted_at timestamptz
+  indexes {
+    (user_id, updated_at, id) [name: 'ix_body_metrics_user_updated', note: 'sync pull by cursor (0007, DB-13, NFR-OFF)']
+  }
+}
+
+Table progress_report [headercolor: #22C55E] {
+  id integer [pk]
+  user_id integer [not null]
+  report_type report_type [not null]
+  report_period_start date [not null]
+  report_period_end date [not null]
+  weight_difference "numeric(5, 2)"
+  training_volume "numeric(10, 2)" [not null]
+  training_sessions_completed smallint [not null]
+  training_sessions_planned smallint [not null]
+  workout_compliance_pct "numeric(5, 2)"
+  diet_compliance_pct "numeric(5, 2)"
+  avg_cals_daily integer
+  key_lifts jsonb [not null]
+  estimated_goal_completion_date date
+  irregular_data boolean [not null]
+  is_auto boolean [not null]
+  generated_at timestamptz [not null]
+}
+
+Table personal_record [headercolor: #22C55E] {
+  id integer [pk]
+  user_id integer [not null]
+  exercise_id integer [not null]
+  max_weight "numeric(5, 2)" [not null]
+  max_reps smallint [not null]
+  e1rm "numeric(6, 2)" [not null]
+  achieved_date date [not null]
+  is_current boolean [not null]
+  workout_log_id integer
+}
+
+Table allergen [headercolor: #6B7280] {
+  id integer [pk]
+  name "varchar(45)" [unique, not null]
+  description "varchar(250)" [not null]
+}
+
+Table food_category [headercolor: #6B7280] {
+  id integer [pk]
+  category_name "varchar(45)" [unique, not null]
+  description "varchar(250)" [not null]
+}
+
+Table muscle_group [headercolor: #6B7280] {
+  id integer [pk]
+  group_name "varchar(45)" [unique, not null]
+  region body_region [not null]
+  description "varchar(250)" [not null]
+  image_url "varchar(250)"
+}
+
+Table injury_type [headercolor: #6B7280] {
+  id integer [pk]
+  type_name "varchar(45)" [unique, not null]
+  description "varchar(250)" [not null]
+  avg_healing_time_days smallint [not null]
+}
+
+TableGroup user_profile_module [color: #F97316] {
+  Note: 'User Profile'
+  app_user
+  user_profile
+  injury
+  user_allergen
+  notification
+  reminder
+  device_push_token
+  refresh_token
+  password_reset_token
+  oauth_identity
+}
+
+TableGroup diet_plan_module [color: #EF4444] {
+  Note: 'Diet Plan'
+  diet_plan
+  meal
+  meal_food_item
+  nutrition_log
+  nutrition_log_food_item
+  food_item
+  food_item_category
+  food_item_allergen
+  user_excluded_food
+}
+
+TableGroup training_plan_module [color: #2563EB] {
+  Note: 'Training Plan'
+  training_plan
+  training_session
+  session_exercise
+  workout_log
+  workout_log_exercise
+  workout_set
+  plan_adjustment
+  exercise
+  exercise_muscle_group
+  injury_type_excluded_exercise
+}
+
+TableGroup metrics_reports_module [color: #22C55E] {
+  Note: 'Metrics & Reports'
+  body_metrics
+  progress_report
+  personal_record
+}
+
+TableGroup dictionaries [color: #6B7280] {
+  Note: 'Shared dictionaries (seeded)'
+  allergen
+  food_category
+  muscle_group
+  injury_type
+}
+
+Ref: user_profile.user_id - app_user.id [delete: cascade]
+Ref: injury.affected_muscle_group_id > muscle_group.id
+Ref: injury.injury_type_id > injury_type.id
+Ref: injury.user_id > app_user.id [delete: cascade]
+Ref: user_allergen.user_id > app_user.id [delete: cascade]
+Ref: user_allergen.allergen_id > allergen.id
+Ref: notification.user_id > app_user.id [delete: cascade]
+Ref: reminder.user_id > app_user.id [delete: cascade]
+Ref: device_push_token.user_id > app_user.id [delete: cascade]
+Ref: refresh_token.replaced_by_id > refresh_token.id [delete: set null]
+Ref: refresh_token.user_id > app_user.id [delete: cascade]
+Ref: password_reset_token.user_id > app_user.id [delete: cascade]
+Ref: oauth_identity.user_id > app_user.id [delete: cascade]
+Ref: diet_plan.user_id > app_user.id [delete: cascade]
+Ref: meal.diet_plan_id > diet_plan.id [delete: cascade]
+Ref: meal_food_item.food_item_id > food_item.id
+Ref: meal_food_item.meal_id > meal.id [delete: cascade]
+Ref: nutrition_log.planned_meal_id > meal.id [delete: set null]
+Ref: nutrition_log.user_id > app_user.id [delete: cascade]
+Ref: nutrition_log_food_item.food_item_id > food_item.id
+Ref: nutrition_log_food_item.nutrition_log_id > nutrition_log.id [delete: cascade]
+Ref: nutrition_log_custom_item.nutrition_log_id > nutrition_log.id [delete: cascade]
+Ref: food_item.user_id > app_user.id [delete: cascade]
+Ref: food_item_category.food_category_id > food_category.id [delete: cascade]
+Ref: food_item_category.food_item_id > food_item.id [delete: cascade]
+Ref: food_item_allergen.food_item_id > food_item.id [delete: cascade]
+Ref: food_item_allergen.allergen_id > allergen.id [delete: cascade]
+Ref: user_excluded_food.food_item_id > food_item.id [delete: cascade]
+Ref: user_excluded_food.user_id > app_user.id [delete: cascade]
+Ref: training_plan.user_id > app_user.id [delete: cascade]
+Ref: training_session.training_plan_id > training_plan.id [delete: cascade]
+Ref: session_exercise.original_exercise_id > exercise.id
+Ref: session_exercise.exercise_id > exercise.id
+Ref: session_exercise.training_session_id > training_session.id [delete: cascade]
+Ref: workout_log.user_id > app_user.id [delete: cascade]
+Ref: workout_log.training_session_id > training_session.id [delete: set null]
+Ref: workout_log_exercise.workout_log_id > workout_log.id [delete: cascade]
+Ref: workout_log_exercise.session_exercise_id > session_exercise.id [delete: set null]
+Ref: workout_log_exercise.exercise_id > exercise.id
+Ref: workout_set.workout_log_exercise_id > workout_log_exercise.id [delete: cascade]
+Ref: plan_adjustment.session_exercise_id > session_exercise.id [delete: cascade]
+Ref: plan_adjustment.workout_log_id > workout_log.id [delete: cascade]
+Ref: exercise.user_id > app_user.id [delete: cascade]
+Ref: exercise_muscle_group.muscle_group_id > muscle_group.id [delete: cascade]
+Ref: exercise_muscle_group.exercise_id > exercise.id [delete: cascade]
+Ref: injury_type_excluded_exercise.injury_type_id > injury_type.id [delete: cascade]
+Ref: injury_type_excluded_exercise.exercise_id > exercise.id [delete: cascade]
+Ref: body_metrics.user_id > app_user.id [delete: cascade]
+Ref: progress_report.user_id > app_user.id [delete: cascade]
+Ref: personal_record.workout_log_id > workout_log.id [delete: set null]
+Ref: personal_record.exercise_id > exercise.id
+Ref: personal_record.user_id > app_user.id [delete: cascade]

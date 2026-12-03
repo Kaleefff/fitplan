@@ -1,0 +1,308 @@
+// Fitplan ERD (simplified): keys + main columns. Full version: fitplan.dbml
+
+Table app_user [headercolor: #F97316] {
+  id integer [pk]
+  email varchar
+  password_hash varchar
+  name varchar
+  surname varchar
+}
+Table user_profile [headercolor: #F97316] {
+  user_id integer [pk]
+  age smallint
+  sex sex_type
+  current_weight numeric
+  height smallint
+  goal goal_type
+  tdee integer
+}
+Table injury [headercolor: #F97316] {
+  id integer [pk]
+  user_id integer
+  injury_type_id integer
+  affected_muscle_group_id integer
+  severity injury_severity
+  is_active boolean
+}
+Table user_allergen [headercolor: #F97316] {
+  user_id integer [pk]
+  allergen_id integer [pk]
+}
+Table notification [headercolor: #F97316] {
+  id integer [pk]
+  user_id integer
+  message_type notification_type
+  scheduled_at timestamp
+  is_sent boolean
+}
+Table reminder [headercolor: #F97316] {
+  id integer [pk]
+  user_id integer
+  message_type notification_type
+  time_of_day time
+  is_enabled boolean
+}
+Table diet_plan [headercolor: #EF4444] {
+  id integer [pk]
+  user_id integer
+  goal goal_type
+  daily_cal_goal integer
+  status plan_status
+  source plan_source
+}
+Table meal [headercolor: #EF4444] {
+  id integer [pk]
+  diet_plan_id integer
+  day_index smallint
+  meal_type meal_type
+  planned_cals integer
+}
+Table meal_food_item [headercolor: #EF4444] {
+  meal_id integer [pk]
+  food_item_id integer [pk]
+  grams numeric
+}
+Table nutrition_log [headercolor: #EF4444] {
+  id integer [pk]
+  user_id integer
+  log_date date
+  meal_type meal_type
+  planned_meal_id integer
+  meal_photo_url varchar
+  ai_confidence numeric
+  actual_cals numeric
+}
+Table nutrition_log_custom_item [headercolor: #EF4444] {
+  id integer [pk]
+  nutrition_log_id integer
+  name varchar
+  kcal numeric
+}
+Table nutrition_log_food_item [headercolor: #EF4444] {
+  nutrition_log_id integer [pk]
+  food_item_id integer [pk]
+  grams numeric
+}
+Table food_item [headercolor: #EF4444] {
+  id integer [pk]
+  user_id integer
+  name varchar
+  cals_per_100g numeric
+  diet_role diet_role
+  recognition_label varchar
+}
+Table food_item_category [headercolor: #EF4444] {
+  food_item_id integer [pk]
+  food_category_id integer [pk]
+}
+Table food_item_allergen [headercolor: #EF4444] {
+  food_item_id integer [pk]
+  allergen_id integer [pk]
+}
+Table user_excluded_food [headercolor: #EF4444] {
+  user_id integer [pk]
+  food_item_id integer [pk]
+}
+Table training_plan [headercolor: #2563EB] {
+  id integer [pk]
+  user_id integer
+  plan_name varchar
+  goal goal_type
+  num_training_days smallint
+  status plan_status
+  source plan_source
+}
+Table training_session [headercolor: #2563EB] {
+  id integer [pk]
+  training_plan_id integer
+  session_name varchar
+  day_of_week smallint
+}
+Table session_exercise [headercolor: #2563EB] {
+  id integer [pk]
+  training_session_id integer
+  exercise_id integer
+  original_exercise_id integer
+  planned_sets smallint
+  planned_reps smallint
+  planned_weight numeric
+}
+Table workout_log [headercolor: #2563EB] {
+  id integer [pk]
+  user_id integer
+  training_session_id integer
+  log_date date
+  rpe_rating smallint
+}
+Table workout_log_exercise [headercolor: #2563EB] {
+  id integer [pk]
+  workout_log_id integer
+  exercise_id integer
+  session_exercise_id integer
+  sort_order smallint
+}
+Table workout_set [headercolor: #2563EB] {
+  id integer [pk]
+  workout_log_exercise_id integer
+  set_number smallint
+  reps smallint
+  weight numeric
+}
+Table plan_adjustment [headercolor: #2563EB] {
+  id integer [pk]
+  session_exercise_id integer
+  workout_log_id integer
+  reason adjustment_reason
+}
+Table exercise [headercolor: #2563EB] {
+  id integer [pk]
+  user_id integer
+  name varchar
+  difficulty_level difficulty_level
+  equipment equipment_type
+}
+Table exercise_muscle_group [headercolor: #2563EB] {
+  exercise_id integer [pk]
+  muscle_group_id integer [pk]
+  is_primary boolean
+}
+Table injury_type_excluded_exercise [headercolor: #2563EB] {
+  injury_type_id integer [pk]
+  exercise_id integer [pk]
+}
+Table body_metrics [headercolor: #22C55E] {
+  id integer [pk]
+  user_id integer
+  measured_on date
+  weight numeric
+  fat_percentage numeric
+}
+Table progress_report [headercolor: #22C55E] {
+  id integer [pk]
+  user_id integer
+  report_type report_type
+  report_period_start date
+  report_period_end date
+  diet_compliance_pct numeric
+}
+Table personal_record [headercolor: #22C55E] {
+  id integer [pk]
+  user_id integer
+  exercise_id integer
+  max_weight numeric
+  e1rm numeric
+  achieved_date date
+  workout_log_id integer
+}
+Table allergen [headercolor: #6B7280] {
+  id integer [pk]
+  name varchar
+}
+Table food_category [headercolor: #6B7280] {
+  id integer [pk]
+  category_name varchar
+}
+Table muscle_group [headercolor: #6B7280] {
+  id integer [pk]
+  group_name varchar
+}
+Table injury_type [headercolor: #6B7280] {
+  id integer [pk]
+  type_name varchar
+}
+
+TableGroup user_profile_module [color: #F97316] {
+  Note: 'User Profile'
+  app_user
+  user_profile
+  injury
+  user_allergen
+  notification
+  reminder
+}
+TableGroup diet_plan_module [color: #EF4444] {
+  Note: 'Diet Plan'
+  diet_plan
+  meal
+  meal_food_item
+  nutrition_log
+  nutrition_log_food_item
+  food_item
+  food_item_category
+  food_item_allergen
+  user_excluded_food
+}
+TableGroup training_plan_module [color: #2563EB] {
+  Note: 'Training Plan'
+  training_plan
+  training_session
+  session_exercise
+  workout_log
+  workout_log_exercise
+  workout_set
+  plan_adjustment
+  exercise
+  exercise_muscle_group
+  injury_type_excluded_exercise
+}
+TableGroup metrics_reports_module [color: #22C55E] {
+  Note: 'Metrics & Reports'
+  body_metrics
+  progress_report
+  personal_record
+}
+TableGroup dictionaries [color: #6B7280] {
+  Note: 'Shared dictionaries (seeded)'
+  allergen
+  food_category
+  muscle_group
+  injury_type
+}
+
+Ref: user_profile.user_id - app_user.id
+Ref: injury.affected_muscle_group_id > muscle_group.id
+Ref: injury.injury_type_id > injury_type.id
+Ref: injury.user_id > app_user.id
+Ref: user_allergen.user_id > app_user.id
+Ref: user_allergen.allergen_id > allergen.id
+Ref: notification.user_id > app_user.id
+Ref: reminder.user_id > app_user.id
+Ref: diet_plan.user_id > app_user.id
+Ref: meal.diet_plan_id > diet_plan.id
+Ref: meal_food_item.food_item_id > food_item.id
+Ref: meal_food_item.meal_id > meal.id
+Ref: nutrition_log.planned_meal_id > meal.id
+Ref: nutrition_log.user_id > app_user.id
+Ref: nutrition_log_food_item.food_item_id > food_item.id
+Ref: nutrition_log_food_item.nutrition_log_id > nutrition_log.id
+Ref: nutrition_log_custom_item.nutrition_log_id > nutrition_log.id
+Ref: food_item.user_id > app_user.id
+Ref: food_item_category.food_category_id > food_category.id
+Ref: food_item_category.food_item_id > food_item.id
+Ref: food_item_allergen.food_item_id > food_item.id
+Ref: food_item_allergen.allergen_id > allergen.id
+Ref: user_excluded_food.user_id > app_user.id
+Ref: user_excluded_food.food_item_id > food_item.id
+Ref: training_plan.user_id > app_user.id
+Ref: training_session.training_plan_id > training_plan.id
+Ref: session_exercise.exercise_id > exercise.id
+Ref: session_exercise.training_session_id > training_session.id
+Ref: session_exercise.original_exercise_id > exercise.id
+Ref: workout_log.user_id > app_user.id
+Ref: workout_log.training_session_id > training_session.id
+Ref: workout_log_exercise.workout_log_id > workout_log.id
+Ref: workout_log_exercise.session_exercise_id > session_exercise.id
+Ref: workout_log_exercise.exercise_id > exercise.id
+Ref: workout_set.workout_log_exercise_id > workout_log_exercise.id
+Ref: plan_adjustment.session_exercise_id > session_exercise.id
+Ref: plan_adjustment.workout_log_id > workout_log.id
+Ref: exercise.user_id > app_user.id
+Ref: exercise_muscle_group.exercise_id > exercise.id
+Ref: exercise_muscle_group.muscle_group_id > muscle_group.id
+Ref: injury_type_excluded_exercise.injury_type_id > injury_type.id
+Ref: injury_type_excluded_exercise.exercise_id > exercise.id
+Ref: body_metrics.user_id > app_user.id
+Ref: progress_report.user_id > app_user.id
+Ref: personal_record.exercise_id > exercise.id
+Ref: personal_record.user_id > app_user.id
+Ref: personal_record.workout_log_id > workout_log.id
