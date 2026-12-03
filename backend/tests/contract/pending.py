@@ -9,6 +9,4 @@ PENDING_OPERATIONS = (
     "signInWithApple",  # POST /auth/apple
     "registerPushToken",  # POST /devices/push-token
     "unregisterPushToken",  # DELETE /devices/push-token
-    "syncPush",  # POST /sync/push
-    "syncPull",  # GET /sync/pull
 )

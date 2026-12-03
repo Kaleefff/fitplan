@@ -129,12 +129,28 @@ class NutritionLogService:
         self, user_id: int, log: NutritionLogIn, timezone: str, now: datetime
     ) -> NutritionLogView:
         """A repeated client_uuid returns the first log (api-rules.md Logs)."""
+        async with self._unit_of_work() as store:
+            return await self.create_in(store, user_id, log, timezone, now)
+
+    async def create_in(
+        self,
+        store: NutritionLogStore,
+        user_id: int,
+        log: NutritionLogIn,
+        timezone: str,
+        now: datetime,
+    ) -> NutritionLogView:
+        """`create` in the caller's transaction (also B-27 sync). A client_uuid race
+        returns the row that won it (the store's replay)."""
         _check_date(log.log_date, timezone, now)
         try:
-            async with self._unit_of_work() as store:
-                return await store.create(user_id, log)
+            return await store.create(user_id, log)
         except StoreError as error:
             raise _store_error(error) from None
+
+    async def delete_in(self, store: NutritionLogStore, user_id: int, log_id: int) -> bool:
+        """A synced delete (B-27) in the caller's transaction; False if not live."""
+        return await store.soft_delete(user_id, log_id)
 
     async def list_logs(
         self, user_id: int, date_from: date | None, date_to: date | None, limit: int, offset: int

@@ -18,6 +18,7 @@ from app.db.repositories.recognition_store import SqlRecognitionStore
 from app.db.repositories.refresh_tokens import SqlRefreshTokenRepository
 from app.db.repositories.reports import SqlReportStore
 from app.db.repositories.schedule import SqlScheduleUnitOfWork
+from app.db.repositories.sync import SqlSyncItemUnitOfWork
 from app.db.repositories.training_plans import SqlTrainingPlanUnitOfWork
 from app.db.repositories.users import SqlUserRepository
 from app.db.repositories.workouts import SqlWorkoutUnitOfWork
@@ -36,6 +37,7 @@ from app.services.profile import ProfileUnitOfWork
 from app.services.recognition import RecognitionStore
 from app.services.reports import ReportStore
 from app.services.schedule import ScheduleUnitOfWork
+from app.services.sync import SyncUnitOfWork
 from app.services.tokens import RefreshTokenRepository
 from app.services.training_plans import TrainingPlanUnitOfWork
 from app.services.workouts import WorkoutUnitOfWork
@@ -60,6 +62,7 @@ class Repositories:
     nutrition_logs: NutritionLogUnitOfWork
     custom_exercises: CustomExerciseWriter
     custom_foods: CustomFoodWriter
+    sync: SyncUnitOfWork
 
 
 def sql_repositories(sessions: async_sessionmaker[AsyncSession] | None = None) -> Repositories:
@@ -84,4 +87,5 @@ def sql_repositories(sessions: async_sessionmaker[AsyncSession] | None = None) -
         nutrition_logs=SqlNutritionLogUnitOfWork(sessions),
         custom_exercises=SqlCustomExerciseRepository(sessions),
         custom_foods=SqlCustomFoodRepository(sessions),
+        sync=SqlSyncItemUnitOfWork(sessions),
     )

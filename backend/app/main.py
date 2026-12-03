@@ -35,6 +35,7 @@ from app.services.recognition import RecognitionService
 from app.services.reports import ReportService
 from app.services.repositories import Repositories, sql_repositories
 from app.services.schedule import ScheduleService
+from app.services.sync import SyncService
 from app.services.tokens import TokenService
 from app.services.training_plans import TrainingPlanService
 from app.services.workouts import WorkoutService
@@ -132,6 +133,12 @@ def create_app(
         repositories.custom_foods, repositories.library
     )
     app.state.nutrition_log_service = NutritionLogService(repositories.nutrition_logs)
+    app.state.sync_service = SyncService(
+        repositories.sync,
+        app.state.workout_service,
+        app.state.nutrition_log_service,
+        app.state.body_metrics_service,
+    )
     app.state.recognition_service = RecognitionService(
         repositories.recognition,
         lambda: _buffer(app),

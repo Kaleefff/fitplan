@@ -14,7 +14,9 @@ of the writing transaction (`now()`), so a row can become visible after rows wit
 applies changes idempotently). A writing transaction longer than 60 s may be missed.
 
 One `SqlSyncStore` lives in one transaction (`SqlSyncUnitOfWork`). Every query filters by
-the user. The store does not validate `limit` (the API takes 1-100).
+the user. The store does not validate `limit` (the API takes 1-100). A push item (B-27)
+runs in one `SqlSyncItemUnitOfWork` transaction: the lookup lock and the write of the
+entity's own store share it.
 """
 
 import base64
@@ -30,6 +32,7 @@ from sqlalchemy import Select, func, literal_column, select, tuple_, union_all
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db.models import BodyMetrics, NutritionLog, WorkoutLog
+from app.db.repositories.body_metrics import SqlBodyMetricsStore
 from app.db.repositories.body_metrics import _view as metrics_view
 from app.db.repositories.nutrition_logs import NutritionLogView, SqlNutritionLogStore
 from app.db.repositories.workouts import SqlWorkoutStore
@@ -264,3 +267,31 @@ class SqlSyncUnitOfWork:
     async def __call__(self) -> AsyncIterator[SqlSyncStore]:
         async with self._sessions.begin() as session:
             yield SqlSyncStore(session)
+
+
+@dataclass(frozen=True)
+class SqlSyncItemStores:
+    """The stores of one sync transaction, all on the same session."""
+
+    sync: SqlSyncStore
+    workouts: SqlWorkoutStore
+    nutrition_logs: SqlNutritionLogStore
+    body_metrics: SqlBodyMetricsStore
+
+
+class SqlSyncItemUnitOfWork:
+    """One transaction per push item (or per pull page): `lookup` locks the row in the
+    same transaction in which the entity's store writes it."""
+
+    def __init__(self, sessions: async_sessionmaker[AsyncSession]) -> None:
+        self._sessions = sessions
+
+    @asynccontextmanager
+    async def __call__(self) -> AsyncIterator[SqlSyncItemStores]:
+        async with self._sessions.begin() as session:
+            yield SqlSyncItemStores(
+                SqlSyncStore(session),
+                SqlWorkoutStore(session),
+                SqlNutritionLogStore(session),
+                SqlBodyMetricsStore(session),
+            )

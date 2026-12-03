@@ -15,6 +15,7 @@ from app.api.v1 import (
     reference,
     reports,
     schedule,
+    sync,
     training_plans,
     workouts,
 )
@@ -38,3 +39,4 @@ api_router.include_router(library.router)
 api_router.include_router(nutrition_logs.router)
 api_router.include_router(reports.router)
 api_router.include_router(recognition.router)
+api_router.include_router(sync.router)

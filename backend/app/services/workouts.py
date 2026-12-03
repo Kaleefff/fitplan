@@ -306,7 +306,23 @@ class WorkoutService:
 
         return names, plan, matched
 
-    async def _create(self, store: WorkoutStore, user_id: int, workout: WorkoutIn):
+    async def create_synced(
+        self, store: WorkoutStore, user_id: int, timezone: str, workout: WorkoutIn, now: datetime
+    ) -> WorkoutResult:
+        """A synced create (B-27) in the caller's transaction: the same checks, personal
+        records and achievements as `create`, but the plan is never adapted (api-rules.md
+        "Sync"). A lost client_uuid race raises ClientUuidTakenError; the caller retries
+        in a new transaction."""
+        _check_input(workout, timezone, now)
+        return await self._create(store, user_id, workout, adapt_plan=False)
+
+    async def delete_in(self, store: WorkoutStore, user_id: int, workout_id: int) -> bool:
+        """A synced delete (B-27) in the caller's transaction; False if not live."""
+        return await store.soft_delete(user_id, workout_id)
+
+    async def _create(
+        self, store: WorkoutStore, user_id: int, workout: WorkoutIn, adapt_plan: bool = True
+    ):
         if workout.client_uuid is not None and await store.find_by_client_uuid(
             user_id, workout.client_uuid
         ):
@@ -319,8 +335,9 @@ class WorkoutService:
         if workout_id is None:  # a custom exercise deleted since _resolve (D26)
             raise _unknown_exercise()
 
-        # algorithms.md 6: only for a draft or active plan; no signal, no change
-        if plan is not None and plan.plan_status in ADAPTING_PLAN_STATUSES:
+        # algorithms.md 6: only for a draft or active plan; no signal, no change; never
+        # for a synced workout
+        if adapt_plan and plan is not None and plan.plan_status in ADAPTING_PLAN_STATUSES:
             for exercise, row in zip(workout.exercises, matched, strict=True):
                 if row is None:
                     continue

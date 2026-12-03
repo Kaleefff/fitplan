@@ -206,13 +206,24 @@ COVERAGE: dict[str, list[str]] = {
         "db/test_recognition.py::test_a_failure_inside_the_transaction_leaves_postgresql_and_the_document",
         "db/test_workouts.py::test_repeated_client_uuid_returns_the_first_answer_and_applies_nothing_twice",
     ],
+    "NFR-OFF": [
+        "db/test_sync_api.py::test_s02_logs_made_offline_reach_the_server_once_and_a_push_again_changes_nothing",
+        "db/test_sync_api.py::test_s02_a_measurement_created_and_deleted_offline_leaves_no_live_row",
+        "db/test_sync_api.py::test_replaying_a_whole_push_is_unchanged_and_changes_no_row",
+        "db/test_sync_api.py::test_a_delete_needs_the_rows_current_updated_at",
+        "db/test_sync_api.py::test_any_change_to_a_deleted_client_uuid_is_a_conflict_with_the_tombstone",
+        "db/test_sync_api.py::test_invalid_data_is_rejected_with_item_relative_fields_and_later_items_still_apply",
+        "db/test_sync_api.py::test_a_synced_workout_at_rpe_9_never_adapts_the_plan_but_sets_personal_records",
+        "db/test_sync_api.py::test_paging_with_limit_1_returns_every_change_once_and_in_order",
+        "db/test_sync_api.py::test_another_users_rows_never_appear_and_their_client_uuid_is_unknown",
+        "db/test_sync_store.py::test_pages_return_every_change_once_in_updated_at_kind_id_order",
+    ],
 }
 
 # Not built (stretch, D22); each one names where it is tracked.
 DEFECTS: dict[str, str] = {
     "FR-U8": "not built: stretch S-01 (Google and Apple sign-in, B-07)",
     "FR-R7": "not built: stretch S-03 (weekly report job and push, B-26)",
-    "NFR-OFF": "not built: stretch S-02 (offline sync, B-27 and M-20)",
 }
 
 # Rows of tasks.md "Traceability" verified by another task, not by T-02 or T-05.
