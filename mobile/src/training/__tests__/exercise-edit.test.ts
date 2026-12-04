@@ -20,14 +20,20 @@ describe('exercise edit form', () => {
     expect(toEditForm(exercise({ planned_weight: null })).weight).toBe('');
   });
 
-  it('checks the limits of PATCH /session-exercises', () => {
+  it('checks the limits of PATCH /session-exercises (algorithms.md 0 "Own plans")', () => {
     const ok = { sets: '3', reps: '10', weight: '60', rest: '120' };
     expect(validateEdit(ok, exercise())).toEqual({});
     expect(validateEdit({ ...ok, sets: '0', reps: '2.5', rest: '-1' }, exercise())).toEqual({
-      sets: 'Enter a number from 1 to 32767.',
+      sets: 'Enter a number from 1 to 10.',
       reps: 'Enter a whole number.',
       rest: 'Enter a whole number.',
     });
+    expect(validateEdit({ ...ok, sets: '11', reps: '101', rest: '601' }, exercise())).toEqual({
+      sets: 'Enter a number from 1 to 10.',
+      reps: 'Enter a number from 1 to 100.',
+      rest: 'Enter a number from 0 to 600.',
+    });
+    expect(validateEdit({ ...ok, sets: '10', reps: '100', rest: '600' }, exercise())).toEqual({});
     expect(validateEdit({ ...ok, rest: '0', weight: '0' }, exercise())).toEqual({});
     expect(validateEdit({ ...ok, weight: '999.99' }, exercise())).toEqual({});
     expect(validateEdit({ ...ok, weight: '1000' }, exercise()).weight).toBeDefined();

@@ -1,8 +1,17 @@
+import { ApiError } from '@/api/errors';
 import {
+  addSession,
+  createOwnPlan,
+  deleteSession,
   editSessionExercise,
   getAlternatives,
+  getPlan,
   regenerateLike,
+  replaceSessionExercises,
   swapSessionExercise,
+  trainingDraft,
+  updatePlanDetails,
+  updateSession,
   withExercise,
   type TrainingPlan,
 } from '@/training/training-api';
@@ -11,12 +20,14 @@ const mockPost = jest.fn();
 const mockPatch = jest.fn();
 const mockGet = jest.fn();
 const mockPut = jest.fn();
+const mockDelete = jest.fn();
 jest.mock('@/api/client', () => ({
   api: {
     POST: (...args: unknown[]) => mockPost(...args),
     PATCH: (...args: unknown[]) => mockPatch(...args),
     GET: (...args: unknown[]) => mockGet(...args),
     PUT: (...args: unknown[]) => mockPut(...args),
+    DELETE: (...args: unknown[]) => mockDelete(...args),
   },
   unwrap: (call: Promise<unknown>) => call,
 }));
@@ -110,6 +121,58 @@ describe('plan edits (FR-A1)', () => {
       params: { path: { session_exercise_id: 101 } },
       body: { exercise_id: 9 },
     });
+  });
+
+  it('calls the own plan endpoints of B-30 (FR-P11, FR-P16)', async () => {
+    const draft = plan(7, [1]);
+    mockPost.mockResolvedValue(draft);
+    mockPatch.mockResolvedValue(draft);
+    mockPut.mockResolvedValue(draft);
+    mockDelete.mockResolvedValue(undefined);
+    const exercises = [{ exercise_id: 5, planned_sets: 3, planned_reps: 10, rest_seconds: 90 }];
+
+    await createOwnPlan({ goal: 'strength', sessions: [{ day_of_week: 1, exercises }] });
+    expect(mockPost).toHaveBeenLastCalledWith('/training-plans', {
+      body: { goal: 'strength', sessions: [{ day_of_week: 1, exercises }] },
+    });
+    // The own plan is the draft now, as a generated one would be
+    expect(trainingDraft.set).toHaveBeenCalledWith(7);
+
+    await addSession(7, { day_of_week: 3, exercises });
+    expect(mockPost).toHaveBeenLastCalledWith('/training-plans/{plan_id}/sessions', {
+      params: { path: { plan_id: 7 } },
+      body: { day_of_week: 3, exercises },
+    });
+
+    await updatePlanDetails(7, { plan_name: 'Mine' });
+    expect(mockPatch).toHaveBeenLastCalledWith('/training-plans/{plan_id}', {
+      params: { path: { plan_id: 7 } },
+      body: { plan_name: 'Mine' },
+    });
+
+    await updateSession(70, { session_name: 'Legs' });
+    expect(mockPatch).toHaveBeenLastCalledWith('/training-sessions/{training_session_id}', {
+      params: { path: { training_session_id: 70 } },
+      body: { session_name: 'Legs' },
+    });
+
+    await replaceSessionExercises(70, [{ id: 101, ...exercises[0] }]);
+    expect(mockPut).toHaveBeenLastCalledWith('/training-sessions/{training_session_id}/exercises', {
+      params: { path: { training_session_id: 70 } },
+      body: { exercises: [{ id: 101, ...exercises[0] }] },
+    });
+
+    await deleteSession(70);
+    expect(mockDelete).toHaveBeenCalledWith('/training-sessions/{training_session_id}', {
+      params: { path: { training_session_id: 70 } },
+    });
+  });
+
+  it('reads a plan by id, null when it is not the user’s', async () => {
+    mockGet.mockResolvedValueOnce(plan(7, [1])).mockRejectedValueOnce(new ApiError(404, 'not_found', 'Not found'));
+    expect((await getPlan(7))?.id).toBe(7);
+    expect(mockGet).toHaveBeenCalledWith('/training-plans/{plan_id}', { params: { path: { plan_id: 7 } } });
+    expect(await getPlan(8)).toBeNull();
   });
 
   it('replaces only the edited exercise in the plan', () => {

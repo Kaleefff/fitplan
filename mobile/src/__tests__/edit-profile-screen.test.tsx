@@ -66,10 +66,12 @@ jest.mock('@/profile/profile-api', () => ({
 }));
 
 const mockGetActivePlan = jest.fn();
+const mockGetDraftPlan = jest.fn();
 const mockRegenerateLike = jest.fn();
 jest.mock('@/training/training-api', () => ({
   ...jest.requireActual('@/training/training-api'),
   getActivePlan: () => mockGetActivePlan(),
+  getDraftPlan: () => mockGetDraftPlan(),
   regenerateLike: (...args: unknown[]) => mockRegenerateLike(...args),
 }));
 
@@ -89,6 +91,7 @@ describe('EditProfileScreen', () => {
     jest.clearAllMocks();
     mockApi.getInjuries.mockResolvedValue([kneeInjury]);
     mockGetActivePlan.mockResolvedValue(null);
+    mockGetDraftPlan.mockResolvedValue(null);
   });
 
   it('starts from the saved profile and saves only what changed', async () => {
@@ -147,6 +150,20 @@ describe('EditProfileScreen', () => {
     // Same goal, days, level, equipment and weekdays as the active plan
     expect(mockRegenerateLike).toHaveBeenCalledWith(active);
     expect(mockNavigate).toHaveBeenCalledWith('/training');
+  });
+
+  it('asks before a new plan replaces an own draft (M-25)', async () => {
+    mockGetActivePlan.mockResolvedValue({ id: 1, goal: 'strength', num_training_days: 3 });
+    mockGetDraftPlan.mockResolvedValue({ id: 2, source: 'custom', status: 'draft' });
+    mockApi.updateInjury.mockResolvedValue({});
+    await renderWithTheme(<EditProfileScreen />);
+    await screen.findByText('Knee pain');
+
+    await press('Healed');
+    await press('Save changes');
+
+    expect(await screen.findByText('Replace your unsaved custom plan?')).toBeOnTheScreen();
+    expect(screen.getByText(/takes the place of the custom plan you have not accepted yet/)).toBeOnTheScreen();
   });
 
   it('does not add an injury twice when a save is repeated after an error', async () => {

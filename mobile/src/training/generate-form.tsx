@@ -6,6 +6,7 @@ import { toApiError, userMessage } from '@/api/errors';
 import { AppText } from '@/components/app-text';
 import { Button } from '@/components/button';
 import { Card } from '@/components/card';
+import { Dialog } from '@/components/dialog';
 import { FormMessage } from '@/components/form-message';
 import { useAppTheme } from '@/hooks/use-app-theme';
 import { EQUIPMENT_OPTIONS, GOAL_OPTIONS, labelOf } from '@/profile/options';
@@ -28,6 +29,8 @@ type GenerateFormProps = {
   onGenerated: (plan: TrainingPlan, notice: string | null) => void;
   /** Shown as a Cancel button when there is a plan to go back to */
   onCancel?: () => void;
+  /** The draft is the user's own: generating replaces it, so the user is asked first (api-rules.md Own plans) */
+  replacesCustomDraft?: boolean;
 };
 
 function InsufficientMessage({
@@ -78,15 +81,23 @@ function InsufficientMessage({
 // Generation form of FR-P1: goal, level and equipment come from the profile, the user picks the
 // weekdays (their number is num_training_days, FR-P9). The 422 of FR-P3 comes back with suggestions
 // that can be applied at once.
-export function GenerateForm({ settings, initialWeekdays, onGenerated, onCancel }: GenerateFormProps) {
+export function GenerateForm({
+  settings,
+  initialWeekdays,
+  onGenerated,
+  onCancel,
+  replacesCustomDraft = false,
+}: GenerateFormProps) {
   const { spacing } = useAppTheme();
   const [weekdays, setWeekdays] = useState<number[]>(initialWeekdays);
   const [error, setError] = useState<string | undefined>(undefined);
   const [message, setMessage] = useState<string | null>(null);
   const [insufficient, setInsufficient] = useState<InsufficientExercises | null>(null);
   const [busy, setBusy] = useState(false);
+  /** The settings waiting for "Replace it" */
+  const [confirming, setConfirming] = useState<Partial<PlanSettings> | null>(null);
 
-  async function generate(override: Partial<PlanSettings> = {}) {
+  async function generate(override: Partial<PlanSettings> = {}, confirmed = false) {
     setMessage(null);
     setInsufficient(null);
     if (weekdays.length === 0) {
@@ -97,6 +108,11 @@ export function GenerateForm({ settings, initialWeekdays, onGenerated, onCancel 
       setMessage('Set up your profile before generating a plan.');
       return;
     }
+    if (replacesCustomDraft && !confirmed) {
+      setConfirming(override);
+      return;
+    }
+    setConfirming(null);
     setBusy(true);
     try {
       const plan = await generatePlan({ ...settings, ...override, num_training_days: weekdays.length });
@@ -154,6 +170,19 @@ export function GenerateForm({ settings, initialWeekdays, onGenerated, onCancel 
 
       <Button title="Generate plan" onPress={() => generate()} loading={busy} />
       {onCancel ? <Button title="Cancel" variant="ghost" onPress={onCancel} /> : null}
+
+      <Dialog
+        visible={confirming !== null}
+        title="Replace your unsaved custom plan?"
+        onClose={() => setConfirming(null)}
+        footer={
+          <View style={{ gap: spacing.sm, marginTop: spacing.md }}>
+            <Button title="Replace it" variant="danger" onPress={() => generate(confirming ?? {}, true)} />
+            <Button title="Keep it" variant="ghost" onPress={() => setConfirming(null)} />
+          </View>
+        }>
+        <AppText>You built a plan that is not accepted yet. A generated plan takes its place.</AppText>
+      </Dialog>
     </View>
   );
 }
