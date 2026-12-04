@@ -10,8 +10,51 @@ export type Meal = Schemas['Meal'];
 export type GenerateDietPlanRequest = Schemas['GenerateDietPlanRequest'];
 export type DietType = NonNullable<GenerateDietPlanRequest['diet_type']>;
 export type FoodItem = Schemas['FoodItem'];
+export type CreateDietPlanRequest = Schemas['CreateDietPlanRequest'];
+export type DietPlanPatch = Schemas['DietPlanPatch'];
+export type DayMealInput = Schemas['DayMealInput'];
 
 export const dietDraft = createDraftStore('fitplan.dietDraftId');
+
+/** A diet plan of the user (draft, active or archived), or null on 404 */
+export async function getDietPlan(planId: number): Promise<DietPlan | null> {
+  try {
+    return await unwrap(api.GET('/diet-plans/{plan_id}', { params: { path: { plan_id: planId } } }));
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) {
+      return null;
+    }
+    throw error;
+  }
+}
+
+/**
+ * Own targets, and optionally own meals, saved as the draft (FR-P12, algorithms.md 13.2); it replaces any
+ * draft, as generate does. Without macros the server splits them from the calories and the goal.
+ */
+export async function createOwnDietPlan(input: CreateDietPlanRequest): Promise<DietPlan> {
+  const plan = await unwrap(api.POST('/diet-plans', { body: input }));
+  await dietDraft.set(plan.id);
+  return plan;
+}
+
+/** Name, goal or targets of a draft or active plan (FR-P16); archived is 409. Meals stay as they are */
+export function updateDietPlan(planId: number, changes: DietPlanPatch): Promise<DietPlan> {
+  return unwrap(api.PATCH('/diet-plans/{plan_id}', { params: { path: { plan_id: planId } }, body: changes }));
+}
+
+/**
+ * The meals of one day, merged by id (FR-P16, algorithms.md 13.3): a meal with an id keeps that meal, one
+ * without creates a meal, a meal left out is deleted; an empty list clears the day. Answers the whole plan.
+ */
+export function replaceDietDay(planId: number, dayIndex: number, meals: DayMealInput[]): Promise<DietPlan> {
+  return unwrap(
+    api.PUT('/diet-plans/{plan_id}/days/{day_index}', {
+      params: { path: { plan_id: planId, day_index: dayIndex } },
+      body: { meals },
+    }),
+  );
+}
 
 export async function getActiveDietPlan(): Promise<DietPlan | null> {
   try {

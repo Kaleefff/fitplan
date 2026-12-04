@@ -1,4 +1,5 @@
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { useSession } from '@/auth/session';
@@ -9,6 +10,7 @@ import { MetricTile } from '@/components/metric-tile';
 import { QuickActionTile } from '@/components/quick-action-tile';
 import { Screen } from '@/components/screen';
 import { MODULES } from '@/constants/modules';
+import { getActiveDietPlan, type DietPlan } from '@/diet/diet-api';
 import { useAppTheme } from '@/hooks/use-app-theme';
 import { useNutritionTargets } from '@/hooks/use-nutrition-targets';
 import { GOAL_OPTIONS, labelOf, LEVEL_OPTIONS } from '@/profile/options';
@@ -19,6 +21,20 @@ export default function HomeScreen() {
   const { spacing } = useAppTheme();
   const { user, profile } = useSession();
   const { state: targets, retry } = useNutritionTargets(profile?.profile_update);
+  const [ownPlan, setOwnPlan] = useState<DietPlan | null>(null);
+
+  // An own active diet plan sets the targets the food log counts, so the card shows them (FR-P12)
+  useFocusEffect(
+    useCallback(() => {
+      let current = true;
+      getActiveDietPlan()
+        .then((plan) => current && setOwnPlan(plan?.source === 'custom' ? plan : null))
+        .catch(() => undefined);
+      return () => {
+        current = false;
+      };
+    }, []),
+  );
 
   return (
     <Screen>
@@ -52,7 +68,7 @@ export default function HomeScreen() {
         </View>
       ) : null}
 
-      <DailyTargetCard state={targets} onRetry={retry} />
+      <DailyTargetCard state={targets} onRetry={retry} ownPlan={ownPlan} />
       <View style={[styles.grid, { gap: spacing.md }]}>
         <Button title="Log a meal" variant="secondary" onPress={() => router.push('/food-log')} style={styles.half} />
         <Button

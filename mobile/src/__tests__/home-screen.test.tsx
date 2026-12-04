@@ -1,10 +1,20 @@
 import { fireEvent, screen } from '@testing-library/react-native';
 import { router } from 'expo-router';
+import { useEffect } from 'react';
 
 import HomeScreen from '@/app/(tabs)/index';
 import { renderWithTheme } from '@/test-utils';
 
-jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
+const mockUseEffect = useEffect;
+jest.mock('expo-router', () => ({
+  router: { push: jest.fn() },
+  useFocusEffect: (effect: () => void) => mockUseEffect(effect, []),
+}));
+const mockGetActiveDiet = jest.fn();
+jest.mock('@/diet/diet-api', () => ({
+  ...jest.requireActual('@/diet/diet-api'),
+  getActiveDietPlan: () => mockGetActiveDiet(),
+}));
 let mockUser: { name: string } | null = { name: 'Ola' };
 jest.mock('@/auth/session', () => ({
   useSession: () => ({
@@ -38,6 +48,7 @@ jest.mock('@/api/client', () => ({
 describe('HomeScreen', () => {
   beforeEach(() => {
     mockUser = { name: 'Ola' };
+    mockGetActiveDiet.mockResolvedValue(null);
   });
 
   it('greets without a name while the backend does not serve GET /users/me', async () => {
@@ -57,6 +68,29 @@ describe('HomeScreen', () => {
     expect(screen.getByText('PAL 1.55')).toBeOnTheScreen();
     expect(await screen.findByText('3078')).toBeOnTheScreen();
     expect(screen.getByLabelText('Protein 144 grams')).toBeOnTheScreen();
+  });
+
+  it('shows the targets of an own active diet plan, as the food log counts them (FR-P12)', async () => {
+    mockGetActiveDiet.mockResolvedValue({
+      name: 'Cut',
+      source: 'custom',
+      daily_cal_goal: 2100,
+      protein_goal: 160,
+      fat_goal: 60,
+      carbs_goal: 230,
+    });
+    await renderWithTheme(<HomeScreen />);
+    expect(await screen.findByText('2100')).toBeOnTheScreen();
+    expect(screen.getByText(/Your own targets, from Cut/)).toBeOnTheScreen();
+    expect(screen.getByLabelText('Protein 160 grams')).toBeOnTheScreen();
+    expect(screen.queryByText('3078')).not.toBeOnTheScreen();
+  });
+
+  it('keeps the profile targets when the active diet plan was generated', async () => {
+    mockGetActiveDiet.mockResolvedValue({ name: 'Gen', source: 'generated', daily_cal_goal: 3078 });
+    await renderWithTheme(<HomeScreen />);
+    expect(await screen.findByText('3078')).toBeOnTheScreen();
+    expect(screen.queryByText(/Your own targets/)).not.toBeOnTheScreen();
   });
 
   it('explains PAL from the button next to the activity level', async () => {

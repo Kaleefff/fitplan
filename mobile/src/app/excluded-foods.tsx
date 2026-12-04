@@ -129,7 +129,9 @@ export default function ExcludedFoodsScreen() {
       setNotice('Excluded foods saved. New diet plans leave them out.');
       // The newest plan the user looks at: the draft, else the active one
       const [active, draft] = await Promise.all([getActiveDietPlan(), getDraftDietPlan()]).catch(() => [null, null]);
-      const plan = draft ?? active;
+      // Own meals are not checked against this list, and generating would replace an own draft (13.2)
+      const newest = draft ?? active;
+      const plan = newest?.source === 'generated' ? newest : null;
       const names = plan ? excludedInPlan(plan, saved.map((food) => food.id)) : [];
       setOffer(plan && names.length > 0 ? { plan, names } : null);
     } catch (error) {

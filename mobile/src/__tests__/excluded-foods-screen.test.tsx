@@ -37,6 +37,7 @@ const oats = food(1, 'Oats');
 const activePlan = {
   id: 1,
   status: 'active',
+  source: 'generated',
   meals_per_day: 3,
   diet_type: 'omnivore',
   dietary_restrictions: 'No spicy food',
@@ -113,6 +114,19 @@ describe('ExcludedFoodsScreen', () => {
     await save();
 
     expect(mockSaveExcluded).toHaveBeenCalledWith([]);
+    await screen.findByText(SAVED);
+    expect(screen.queryByText('Generate new plan')).not.toBeOnTheScreen();
+  });
+
+  it('offers no new plan over an own plan, whose meals the list does not change (13.2)', async () => {
+    mockParams = { add: '3' };
+    mockGetFood.mockResolvedValue(broccoli);
+    mockGetActive.mockResolvedValue(activePlan);
+    mockGetDraft.mockResolvedValue({ ...activePlan, id: 2, status: 'draft', source: 'custom' });
+    await renderWithTheme(<ExcludedFoodsScreen />);
+    await screen.findByRole('checkbox', { name: 'Exclude Broccoli' });
+    await save();
+
     await screen.findByText(SAVED);
     expect(screen.queryByText('Generate new plan')).not.toBeOnTheScreen();
   });
