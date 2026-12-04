@@ -2,12 +2,13 @@ import type { ReactNode } from 'react';
 import { ScrollView, StyleSheet } from 'react-native';
 
 import { useAppTheme } from '@/hooks/use-app-theme';
+import { OfflineBanner } from '@/offline/offline-banner';
 
 type ScreenProps = {
   children: ReactNode;
 };
 
-// Scrolls so that content also fits on 4.7-inch screens
+// Scrolls so that content also fits on 4.7-inch screens; the offline state is shown on top (M-20)
 export function Screen({ children }: ScreenProps) {
   const { colors, spacing } = useAppTheme();
   return (
@@ -18,6 +19,7 @@ export function Screen({ children }: ScreenProps) {
       // A tap on a button works while the keyboard is open; scrolling closes the keyboard
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag">
+      <OfflineBanner />
       {children}
     </ScrollView>
   );

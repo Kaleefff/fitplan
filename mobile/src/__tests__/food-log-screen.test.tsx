@@ -151,7 +151,7 @@ describe('FoodLogScreen (M-14)', () => {
     expect(screen.getByText(/It no longer counts towards the day's totals/)).toBeOnTheScreen();
     await fireEvent.press(screen.getByRole('button', { name: 'Delete' }));
 
-    expect(mockDelete).toHaveBeenCalledWith(7);
+    expect(mockDelete).toHaveBeenCalledWith(expect.objectContaining({ id: 7, client_uuid: log({}).client_uuid }));
     expect(await screen.findByText('The breakfast was deleted.')).toBeOnTheScreen();
     expect(await screen.findByText('No meals logged on this day yet.')).toBeOnTheScreen();
   });
