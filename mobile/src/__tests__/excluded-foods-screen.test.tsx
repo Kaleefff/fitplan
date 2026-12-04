@@ -79,6 +79,16 @@ describe('ExcludedFoodsScreen', () => {
     expect(await screen.findByText(SAVED)).toBeOnTheScreen();
   });
 
+  it('does not list own foods, which only database foods can be (api-rules.md Own foods)', async () => {
+    mockSearch.mockResolvedValue([broccoli, { ...food(8, 'Broccoli soup, mine'), is_custom: true }]);
+    await renderWithTheme(<ExcludedFoodsScreen />);
+    await screen.findByText('Oats');
+    await fireEvent.changeText(screen.getByLabelText('Find a food'), 'broc');
+
+    expect(await screen.findByRole('checkbox', { name: 'Exclude Broccoli' })).toBeOnTheScreen();
+    expect(screen.queryByRole('checkbox', { name: 'Exclude Broccoli soup, mine' })).not.toBeOnTheScreen();
+  });
+
   it('adds the food tapped in the plan and offers a new plan without it', async () => {
     mockParams = { add: '3' };
     mockGetFood.mockResolvedValue(broccoli);

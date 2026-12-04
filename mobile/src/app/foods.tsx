@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { memo, useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from 'react-native';
 
@@ -6,8 +6,10 @@ import { AppText } from '@/components/app-text';
 import { Button } from '@/components/button';
 import { Dialog } from '@/components/dialog';
 import { FormMessage } from '@/components/form-message';
+import { OptionGroup } from '@/components/option-group';
 import { SelectField } from '@/components/select-field';
 import { TextField } from '@/components/text-field';
+import { CustomBadge } from '@/exercises/custom-badge';
 import { useAppTheme } from '@/hooks/use-app-theme';
 import {
   countText,
@@ -22,6 +24,11 @@ import { usePagedList } from '@/library/use-paged-list';
 import { rounded } from '@/nutrition/nutrition-api';
 import { minTouchSize } from '@/theme/tokens';
 
+const SHOW_OPTIONS: { value: 'all' | 'mine'; label: string }[] = [
+  { value: 'all', label: 'All foods' },
+  { value: 'mine', label: 'My foods' },
+];
+
 const macrosText = (food: FoodItem) =>
   `P ${rounded(food.protein_per_100g)} g · F ${rounded(food.fat_per_100g)} g · C ${rounded(food.carbs_per_100g)} g`;
 
@@ -30,7 +37,7 @@ const FoodRow = memo(function FoodRow({ food, onPress }: { food: FoodItem; onPre
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${food.name}, ${Math.round(food.cals_per_100g)} kcal per 100 g`}
+      accessibilityLabel={`${food.name}${food.is_custom ? ', my food' : ''}, ${Math.round(food.cals_per_100g)} kcal per 100 g`}
       accessibilityHint="Shows its nutrition and portions"
       onPress={() => onPress(food)}
       style={({ pressed }) => [
@@ -50,6 +57,7 @@ const FoodRow = memo(function FoodRow({ food, onPress }: { food: FoodItem; onPre
         </AppText>
         <AppText color="kcal">{Math.round(food.cals_per_100g)} kcal</AppText>
       </View>
+      {food.is_custom ? <CustomBadge label="My food" tone="diet" /> : null}
       <AppText variant="caption" color="textMuted">
         per 100 g · {macrosText(food)}
       </AppText>
@@ -73,14 +81,27 @@ function FoodDetails({ food, onClose }: { food: FoodItem; onClose: () => void })
       onClose={onClose}
       footer={
         <View style={{ gap: spacing.sm, marginTop: spacing.md }}>
-          <Button
-            title="Exclude from my diet plans"
-            variant="secondary"
-            onPress={() => {
-              onClose();
-              router.push({ pathname: '/excluded-foods', params: { add: String(food.id) } });
-            }}
-          />
+          {food.is_custom ? (
+            <Button
+              title="Edit or delete"
+              accessibilityLabel={`Edit or delete ${food.name}`}
+              variant="secondary"
+              onPress={() => {
+                onClose();
+                router.push({ pathname: '/food-form', params: { id: String(food.id) } });
+              }}
+            />
+          ) : (
+            // Excluded foods only shape generated plans, so own foods are not offered (D29)
+            <Button
+              title="Exclude from my diet plans"
+              variant="secondary"
+              onPress={() => {
+                onClose();
+                router.push({ pathname: '/excluded-foods', params: { add: String(food.id) } });
+              }}
+            />
+          )}
           <Button title="Close" variant="ghost" onPress={onClose} />
         </View>
       }>
@@ -102,13 +123,17 @@ function FoodDetails({ food, onClose }: { food: FoodItem; onClose: () => void })
   );
 }
 
-// Food database (M-09, FR-P8): search and categories, loaded page by page while scrolling
+// Food database (M-09, FR-P8) and own foods (M-27, FR-P13): search and categories, loaded page by page
 export default function FoodDatabaseScreen() {
   const { colors, spacing } = useAppTheme();
   const [text, setText] = useState('');
   const [categoryId, setCategoryId] = useState(0);
   const [categories, setCategories] = useState<FoodCategory[] | null>(null);
   const [open, setOpen] = useState<FoodItem | null>(null);
+  const [show, setShow] = useState<'all' | 'mine'>('all');
+  // Raised when the screen comes back, so a food added or changed meanwhile is listed
+  const [visit, setVisit] = useState(0);
+  useFocusEffect(useCallback(() => setVisit((n) => n + 1), []));
 
   useEffect(() => {
     let current = true;
@@ -120,7 +145,9 @@ export default function FoodDatabaseScreen() {
     };
   }, []);
 
-  const key = queryKey({ q: text.trim(), categoryId: categoryId || null } satisfies FoodFilters);
+  const mine = show === 'mine';
+  const filters: FoodFilters = { q: text.trim(), categoryId: mine ? null : categoryId || null, customOnly: mine };
+  const key = queryKey({ ...filters, visit });
   const fetchPage = useCallback((offset: number) => listFoods(JSON.parse(key) as FoodFilters, offset), [key]);
   const list = usePagedList(key, fetchPage);
   const openFood = useCallback((food: FoodItem) => setOpen(food), []);
@@ -132,6 +159,8 @@ export default function FoodDatabaseScreen() {
 
   const header = (
     <View style={{ gap: spacing.md, paddingBottom: spacing.md }}>
+      <Button title="Add your own food" variant="secondary" onPress={() => router.push('/food-form')} />
+      <OptionGroup label="Show" options={SHOW_OPTIONS} value={show} onChange={setShow} />
       <TextField
         label="Find a food"
         value={text}
@@ -140,7 +169,7 @@ export default function FoodDatabaseScreen() {
         autoCorrect={false}
         returnKeyType="search"
       />
-      {categories && categories.length > 0 ? (
+      {!mine && categories && categories.length > 0 ? (
         <SelectField label="Category" options={categoryOptions} value={categoryId} onChange={setCategoryId} />
       ) : null}
       {list.status === 'loading' && list.items.length > 0 ? <ActivityIndicator accessibilityLabel="Searching" /> : null}
@@ -171,7 +200,11 @@ export default function FoodDatabaseScreen() {
               <Button title="Try again" variant="secondary" onPress={list.retry} />
             </View>
           ) : (
-            <AppText color="textMuted">No food matches. Try another name or category.</AppText>
+            <AppText color="textMuted">
+              {mine && !text.trim()
+                ? 'You have no own foods yet. Add one with the values from its label.'
+                : 'No food matches. Try another name or category.'}
+            </AppText>
           )
         }
         ListFooterComponent={

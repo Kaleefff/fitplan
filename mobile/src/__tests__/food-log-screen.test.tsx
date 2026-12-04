@@ -86,6 +86,32 @@ describe('FoodLogScreen (M-14)', () => {
     expect(screen.getByText('Average hunger: before 7, after 2')).toBeOnTheScreen();
   });
 
+  // algorithms.md 13.5 vector: 100 g of chicken + one-off "Chocolate bar" → 409 kcal, P 35.30, F 15.57, C 30.50
+  it('shows an own food and a one-off product with the totals of the API (M-27 Done)', async () => {
+    mockSummary.mockResolvedValue(
+      summary({
+        totals: { kcal: 409, protein: 35.3, fat: 15.57, carbs: 30.5 },
+        logs: [
+          log({
+            actual_cals: 409,
+            actual_protein: 35.3,
+            actual_fat: 15.57,
+            actual_carbs: 30.5,
+            items: [{ food_item_id: 3, name: 'Chicken breast, roasted', grams: 100 }],
+            custom_items: [
+              { id: 1, name: 'Chocolate bar', grams: null, kcal: 244, protein: 4.3, fat: 12, carbs: 30.5 },
+            ],
+          }),
+        ],
+      }),
+    );
+    await renderWithTheme(<FoodLogScreen />);
+
+    expect(await screen.findByLabelText('Calories: 409 kcal of 2400 kcal, 1991 kcal left')).toBeOnTheScreen();
+    expect(screen.getByText('Chicken breast, roasted 100 g · Chocolate bar (one-off)')).toBeOnTheScreen();
+    expect(screen.getByText('Protein 35.3 g · fat 15.6 g · carbs 30.5 g')).toBeOnTheScreen();
+  });
+
   it('says how much is over the target and works without a diet plan', async () => {
     mockSummary.mockResolvedValue(
       summary({ targets: null, remaining: null, totals: { kcal: 2600, protein: 0, fat: 0, carbs: 0 } }),
