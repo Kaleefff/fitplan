@@ -79,6 +79,9 @@ export const rounded = (value: number) => String(Math.round(value * 10) / 10);
 /** Text for a failed save; the server's field messages say which food or value is wrong */
 export function logErrorMessage(error: ApiError): string {
   const codes = error.details.map((detail) => detail.code);
+  if (codes.includes('empty_log')) {
+    return 'Add at least one food or product.';
+  }
   if (codes.includes('duplicate')) {
     return 'The same food is in the meal twice. Keep it once with the total grams.';
   }

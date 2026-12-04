@@ -67,6 +67,7 @@ const log = {
   hunger_level_after: 2,
   logged_at: `${today}T12:00:00Z`,
   items: [{ food_item_id: 1, name: 'Rice', grams: 150 }],
+  custom_items: [],
 };
 const exercise = {
   id: 1,

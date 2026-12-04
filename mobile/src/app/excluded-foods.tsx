@@ -69,6 +69,8 @@ export default function ExcludedFoodsScreen() {
   const [list, setList] = useState<FoodItem[]>([]);
   const [text, setText] = useState('');
   const search = useFoodSearch(text);
+  // PUT /users/me/excluded-foods takes database foods only (api-rules.md Own foods)
+  const databaseFoods = search.status === 'ready' ? search.items.filter((food) => !food.is_custom) : [];
   const [message, setMessage] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -210,15 +212,15 @@ export default function ExcludedFoodsScreen() {
           onChangeText={setText}
           placeholder="For example: broccoli"
           autoCorrect={false}
-          helper={`Type at least ${MIN_SEARCH} letters.`}
+          helper={`Type at least ${MIN_SEARCH} letters. Your own foods are not listed: they are never in generated plans.`}
         />
         {search.status === 'loading' ? <ActivityIndicator accessibilityLabel="Searching foods" /> : null}
         {search.status === 'error' ? <FormMessage message={search.message} /> : null}
-        {search.status === 'ready' && search.items.length === 0 ? (
+        {search.status === 'ready' && databaseFoods.length === 0 ? (
           <AppText color="textMuted">No food found.</AppText>
         ) : null}
         {search.status === 'ready'
-          ? search.items.map((food) => (
+          ? databaseFoods.map((food) => (
               <FoodRow key={food.id} food={food} checked={listIds.has(food.id)} onToggle={() => toggle(food)} />
             ))
           : null}
