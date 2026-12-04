@@ -23,6 +23,11 @@ jest.mock('@/reports/reports-api', () => ({
   getReport: (...args: unknown[]) => mockGet(...args),
   generateReport: (...args: unknown[]) => mockGenerate(...args),
 }));
+const mockShareFile = jest.fn();
+jest.mock('@/reports/report-export', () => ({
+  ...jest.requireActual('@/reports/report-export'),
+  shareReportFile: (...args: unknown[]) => mockShareFile(...args),
+}));
 
 const report = (id: number, extra: Partial<Report> = {}): Report => ({
   id,
@@ -151,6 +156,44 @@ describe('ReportScreen (M-19)', () => {
     expect(await screen.findByLabelText('Diet days on target: –')).toBeOnTheScreen();
     expect(screen.getByLabelText('Workouts done: 3')).toBeOnTheScreen();
     expect(screen.queryByText('Key lifts')).not.toBeOnTheScreen();
+  });
+
+  it('exports the report as PDF or CSV through the share menu (FR-R6)', async () => {
+    mockParams = { id: '2' };
+    mockGet.mockResolvedValue(report(2));
+    mockShareFile.mockResolvedValue('shared');
+    await renderWithTheme(<ReportScreen />);
+
+    await fireEvent.press(await screen.findByRole('button', { name: 'Export as PDF' }));
+    expect(mockShareFile).toHaveBeenLastCalledWith(expect.objectContaining({ id: 2 }), 'pdf');
+    await fireEvent.press(screen.getByRole('button', { name: 'Export as CSV' }));
+    expect(mockShareFile).toHaveBeenLastCalledWith(expect.objectContaining({ id: 2 }), 'csv');
+  });
+
+  it('explains why a report cannot be exported', async () => {
+    mockParams = { id: '2' };
+    mockGet.mockResolvedValue(report(2));
+    mockShareFile.mockResolvedValueOnce('unavailable');
+    await renderWithTheme(<ReportScreen />);
+
+    await fireEvent.press(await screen.findByRole('button', { name: 'Export as PDF' }));
+    expect(
+      await screen.findByText('This phone cannot share files, so the report cannot be exported here.'),
+    ).toBeOnTheScreen();
+
+    mockShareFile.mockRejectedValueOnce(new ApiError(404, 'not_found', 'Not found'));
+    await fireEvent.press(screen.getByRole('button', { name: 'Export as CSV' }));
+    expect(await screen.findByText('This report does not exist anymore.')).toBeOnTheScreen();
+
+    mockShareFile.mockRejectedValueOnce(new ApiError(0, 'network_error', 'No connection'));
+    await fireEvent.press(screen.getByRole('button', { name: 'Export as CSV' }));
+    expect(
+      await screen.findByText('Cannot reach the server. Check your internet connection and try again.'),
+    ).toBeOnTheScreen();
+
+    mockShareFile.mockRejectedValueOnce(new Error('Disk full'));
+    await fireEvent.press(screen.getByRole('button', { name: 'Export as PDF' }));
+    expect(await screen.findByText('The file could not be saved on this phone. Try again.')).toBeOnTheScreen();
   });
 
   it('says when the report is gone', async () => {
