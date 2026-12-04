@@ -7,6 +7,7 @@ import { Card } from '@/components/card';
 import { OptionGroup } from '@/components/option-group';
 import { useAppTheme } from '@/hooks/use-app-theme';
 import { minTouchSize } from '@/theme/tokens';
+import { InjuryWarning } from '@/training/injury-warning';
 import type { SessionExercise, TrainingPlan, TrainingSession } from '@/training/training-api';
 import { WEEKDAYS, WEEKDAYS_SHORT } from '@/utils/dates';
 
@@ -33,6 +34,7 @@ function ExerciseRow({ exercise, onInfo, onEdit }: ExerciseRowProps) {
       <AppText variant="caption" color="textMuted">
         {parts.join(' · ')}
       </AppText>
+      {exercise.injury_warning ? <InjuryWarning /> : null}
     </>
   );
   return (
@@ -40,7 +42,7 @@ function ExerciseRow({ exercise, onInfo, onEdit }: ExerciseRowProps) {
       {onInfo ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${exercise.exercise_name}, ${parts.join(', ')}`}
+          accessibilityLabel={`${exercise.exercise_name}, ${parts.join(', ')}${exercise.injury_warning ? ', may strain one of your injuries' : ''}`}
           accessibilityHint="Shows how to do the exercise"
           onPress={onInfo}
           style={({ pressed }) => [styles.text, { opacity: pressed ? 0.7 : 1 }]}>

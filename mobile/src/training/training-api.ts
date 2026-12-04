@@ -12,6 +12,12 @@ export type NextSession = Schemas['NextSession'];
 export type SessionExercise = TrainingSession['exercises'][number];
 export type SessionExercisePatch = Schemas['SessionExercisePatch'];
 export type Exercise = Schemas['Exercise'];
+export type CreateTrainingPlanRequest = Schemas['CreateTrainingPlanRequest'];
+export type PlannedSessionInput = Schemas['PlannedSessionInput'];
+export type PlannedExerciseInput = Schemas['PlannedExerciseInput'];
+export type SessionExerciseMergeInput = Schemas['SessionExerciseMergeInput'];
+export type TrainingPlanPatch = Schemas['TrainingPlanPatch'];
+export type TrainingSessionPatch = Schemas['TrainingSessionPatch'];
 /** What the plan takes from the profile; the user chooses only the training days */
 export type PlanSettings = Pick<GenerateTrainingPlanRequest, 'goal' | 'experience_level' | 'equipment'>;
 
@@ -56,6 +62,66 @@ export async function generatePlan(input: GenerateTrainingPlanRequest): Promise<
   const plan = await unwrap(api.POST('/training-plans/generate', { body: input }));
   await trainingDraft.set(plan.id);
   return plan;
+}
+
+/** A plan of the user (draft, active or archived), or null on 404 */
+export function getPlan(planId: number): Promise<TrainingPlan | null> {
+  return orNullOn404(unwrap(api.GET('/training-plans/{plan_id}', { params: { path: { plan_id: planId } } })));
+}
+
+/**
+ * Saves an own plan as the draft (FR-P11, algorithms.md 13.1); it replaces any draft, as generate does.
+ * Goal, level and equipment default to the profile. Throws ApiError 422 `unknown_exercise` / `duplicate`.
+ */
+export async function createOwnPlan(input: CreateTrainingPlanRequest): Promise<TrainingPlan> {
+  const plan = await unwrap(api.POST('/training-plans', { body: input }));
+  await trainingDraft.set(plan.id);
+  return plan;
+}
+
+/** Name or goal of a draft or active plan (FR-P16); archived is 409 */
+export function updatePlanDetails(planId: number, changes: TrainingPlanPatch): Promise<TrainingPlan> {
+  return unwrap(api.PATCH('/training-plans/{plan_id}', { params: { path: { plan_id: planId } }, body: changes }));
+}
+
+/** A new training day with its 1–15 exercises (FR-P16); a weekday already used is 409. Answers the whole plan */
+export function addSession(planId: number, session: PlannedSessionInput): Promise<TrainingPlan> {
+  return unwrap(
+    api.POST('/training-plans/{plan_id}/sessions', { params: { path: { plan_id: planId } }, body: session }),
+  );
+}
+
+/** Deletes a training day (FR-P16); the plan's last day and an archived plan are 409 */
+export async function deleteSession(sessionId: number): Promise<void> {
+  await unwrap(
+    api.DELETE('/training-sessions/{training_session_id}', { params: { path: { training_session_id: sessionId } } }),
+  );
+}
+
+/** Renames a training day or moves it to a free weekday (FR-P9, FR-P16). Answers the session alone */
+export function updateSession(sessionId: number, changes: TrainingSessionPatch): Promise<TrainingSession> {
+  return unwrap(
+    api.PATCH('/training-sessions/{training_session_id}', {
+      params: { path: { training_session_id: sessionId } },
+      body: changes,
+    }),
+  );
+}
+
+/**
+ * The whole exercise list of a training day, merged by id (FR-P16, algorithms.md 13.3): an entry with an
+ * id keeps that row, one without creates a row, a row left out is deleted. Answers the whole plan.
+ */
+export function replaceSessionExercises(
+  sessionId: number,
+  exercises: SessionExerciseMergeInput[],
+): Promise<TrainingPlan> {
+  return unwrap(
+    api.PUT('/training-sessions/{training_session_id}/exercises', {
+      params: { path: { training_session_id: sessionId } },
+      body: { exercises },
+    }),
+  );
 }
 
 /** Starts today; the previous active plan is archived (FR-P7) */

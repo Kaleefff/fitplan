@@ -26,8 +26,10 @@ const mockGetNextSession = jest.fn();
 const mockEditSessionExercise = jest.fn();
 const mockGetAlternatives = jest.fn();
 const mockSwapSessionExercise = jest.fn();
+const mockUpdatePlanDetails = jest.fn();
 jest.mock('@/training/training-api', () => ({
   ...jest.requireActual('@/training/training-api'),
+  updatePlanDetails: (...args: unknown[]) => mockUpdatePlanDetails(...args),
   getActivePlan: () => mockGetActivePlan(),
   getDraftPlan: () => mockGetDraftPlan(),
   generatePlan: (...args: unknown[]) => mockGeneratePlan(...args),
@@ -267,7 +269,7 @@ describe('TrainingScreen', () => {
 
       await fireEvent.changeText(screen.getByLabelText('Sets'), '0');
       await press('Save changes');
-      expect(screen.getByText('Enter a number from 1 to 32767.')).toBeOnTheScreen();
+      expect(screen.getByText('Enter a number from 1 to 10.')).toBeOnTheScreen();
       expect(mockEditSessionExercise).not.toHaveBeenCalled();
 
       await fireEvent.changeText(screen.getByLabelText('Sets'), '4');
@@ -321,6 +323,98 @@ describe('TrainingScreen', () => {
       await fireEvent.changeText(screen.getByLabelText('Reps'), '8');
       await press('Save changes');
       expect(await screen.findByText('This plan can no longer be changed. Open your current plan.')).toBeOnTheScreen();
+    });
+  });
+
+  describe('own plans and structural edits (M-25)', () => {
+    const custom = (extra: Partial<TrainingPlan> = {}) =>
+      plan('draft', { source: 'custom', plan_name: 'My split', ...extra });
+
+    it('offers the builder next to generation', async () => {
+      await renderWithTheme(<TrainingScreen />);
+      await press('Build your own plan');
+      expect(mockPush).toHaveBeenCalledWith('/plan-builder');
+    });
+
+    it('marks an own draft and asks before a generated plan replaces it', async () => {
+      mockGetDraftPlan.mockResolvedValue(custom());
+      mockGeneratePlan.mockResolvedValue(plan('draft'));
+      await renderWithTheme(<TrainingScreen />);
+
+      expect(await screen.findByText('Built by you · Muscle gain · Beginner · Gym equipment')).toBeOnTheScreen();
+      await press('Generate a plan instead');
+      await press('Generate plan');
+      expect(screen.getByText('Replace your unsaved custom plan?')).toBeOnTheScreen();
+      expect(mockGeneratePlan).not.toHaveBeenCalled();
+
+      await press('Keep it');
+      expect(mockGeneratePlan).not.toHaveBeenCalled();
+      await press('Generate plan');
+      await press('Replace it');
+      expect(mockGeneratePlan).toHaveBeenCalled();
+      expect(await screen.findByText('Draft · not started yet')).toBeOnTheScreen();
+    });
+
+    it('does not ask when the draft was generated', async () => {
+      mockGetDraftPlan.mockResolvedValue(plan('draft'));
+      mockGeneratePlan.mockResolvedValue(plan('draft'));
+      await renderWithTheme(<TrainingScreen />);
+      await press('Generate again');
+      await press('Generate plan');
+
+      expect(mockGeneratePlan).toHaveBeenCalled();
+      expect(screen.queryByText('Replace your unsaved custom plan?')).not.toBeOnTheScreen();
+    });
+
+    it('opens a day of the plan and a new day', async () => {
+      mockGetActivePlan.mockResolvedValue(plan('active'));
+      await renderWithTheme(<TrainingScreen />);
+
+      await fireEvent.press(await screen.findByRole('button', { name: 'Edit Full Body A' }));
+      expect(mockPush).toHaveBeenCalledWith({ pathname: '/plan-session', params: { planId: '1', sessionId: '11' } });
+      await press('Add a training day');
+      expect(mockPush).toHaveBeenLastCalledWith({ pathname: '/plan-session', params: { planId: '1' } });
+    });
+
+    it('warns about an exercise that may strain an injury', async () => {
+      const active = plan('active');
+      active.sessions[0].exercises[0] = { ...active.sessions[0].exercises[0], injury_warning: true };
+      mockGetActivePlan.mockResolvedValue(active);
+      await renderWithTheme(<TrainingScreen />);
+
+      expect(await screen.findByText('May strain one of your injuries. Swap it if it hurts.')).toBeOnTheScreen();
+    });
+
+    it('renames the plan and changes its goal', async () => {
+      mockGetActivePlan.mockResolvedValue(plan('active'));
+      mockUpdatePlanDetails.mockResolvedValue(plan('active', { plan_name: 'Winter plan', goal: 'strength' }));
+      await renderWithTheme(<TrainingScreen />);
+
+      await fireEvent.press(await screen.findByRole('button', { name: 'Edit name and goal' }));
+      await fireEvent.changeText(screen.getByLabelText('Plan name'), ' Winter plan ');
+      await fireEvent.press(screen.getByRole('radio', { name: 'Strength' }));
+      await press('Save');
+
+      expect(mockUpdatePlanDetails).toHaveBeenCalledWith(1, { plan_name: 'Winter plan', goal: 'strength' });
+      expect(await screen.findByText('Plan name and goal saved.')).toBeOnTheScreen();
+      expect(screen.getByText('Winter plan')).toBeOnTheScreen();
+    });
+
+    it('explains why a draft with an empty day cannot be accepted', async () => {
+      mockGetDraftPlan.mockResolvedValue(custom());
+      mockAcceptPlan.mockRejectedValue(
+        new ApiError(422, 'validation_error', 'Empty', [
+          { field: 'sessions.0.exercises', code: 'empty_plan', message: 'Empty' },
+        ]),
+      );
+      await renderWithTheme(<TrainingScreen />);
+      await fireEvent.press(await screen.findByRole('button', { name: 'Accept plan' }));
+
+      expect(
+        await screen.findByText(
+          'A training day of this draft has no exercises. Add exercises to it or delete the day, then accept.',
+        ),
+      ).toBeOnTheScreen();
     });
   });
 

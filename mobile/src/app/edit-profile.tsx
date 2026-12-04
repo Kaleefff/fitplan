@@ -42,7 +42,7 @@ import {
 } from '@/profile/profile-api';
 import { profileToForm, toProfileInput, validateProfile, type ProfileForm } from '@/profile/validation';
 import { readInsufficientExercises } from '@/training/insufficient';
-import { getActivePlan, regenerateLike, type TrainingPlan } from '@/training/training-api';
+import { getActivePlan, getDraftPlan, regenerateLike, type TrainingPlan } from '@/training/training-api';
 
 type Schemas = components['schemas'];
 type Injury = Schemas['Injury'];
@@ -129,6 +129,8 @@ export default function EditProfileScreen() {
   const [busy, setBusy] = useState(false);
   /** The active plan to generate again; set when the injuries changed */
   const [planToRenew, setPlanToRenew] = useState<TrainingPlan | null>(null);
+  /** Generating replaces the user's own draft: the question says so (api-rules.md Own plans) */
+  const [renewReplacesOwn, setRenewReplacesOwn] = useState(false);
   const [generating, setGenerating] = useState(false);
 
   const showHealth = useCallback((loaded: Health) => {
@@ -219,7 +221,9 @@ export default function EditProfileScreen() {
       setBusy(false);
     }
     if (injuriesChanged) {
-      setPlanToRenew(await getActivePlan().catch(() => null));
+      const [active, draft] = await Promise.all([getActivePlan().catch(() => null), getDraftPlan().catch(() => null)]);
+      setRenewReplacesOwn(draft?.source === 'custom');
+      setPlanToRenew(active);
     }
   }
 
@@ -384,7 +388,7 @@ export default function EditProfileScreen() {
 
       <Dialog
         visible={planToRenew !== null}
-        title="Your injuries changed. Generate a new plan?"
+        title={renewReplacesOwn ? 'Replace your unsaved custom plan?' : 'Your injuries changed. Generate a new plan?'}
         onClose={() => setPlanToRenew(null)}
         footer={
           <View style={{ gap: spacing.sm }}>
@@ -392,6 +396,11 @@ export default function EditProfileScreen() {
             <Button title="Not now" variant="ghost" onPress={() => setPlanToRenew(null)} />
           </View>
         }>
+        {renewReplacesOwn ? (
+          <AppText>
+            Your injuries changed. A new generated plan takes the place of the custom plan you have not accepted yet.
+          </AppText>
+        ) : null}
         <AppText>
           The new plan uses the goal, days, level and equipment of your current plan. Your current plan stays until you
           accept the new one.

@@ -13,6 +13,7 @@ import { Screen } from '@/components/screen';
 import { useAppTheme } from '@/hooks/use-app-theme';
 import { GenerateForm } from '@/training/generate-form';
 import { ExerciseEditor } from '@/training/exercise-editor';
+import { PlanDetailsDialog } from '@/training/plan-details-dialog';
 import { describeSettings } from '@/training/plan-labels';
 import { PlanView } from '@/training/plan-view';
 import { SPLIT_WEEKDAYS } from '@/training/schedule';
@@ -37,6 +38,13 @@ const openExercise = (exerciseId: number) =>
   router.push({ pathname: '/exercise/[id]', params: { id: String(exerciseId) } });
 const startWorkout = (sessionId: number) =>
   router.push({ pathname: '/workout', params: { sessionId: String(sessionId) } });
+const buildPlan = () => router.push('/plan-builder');
+/** A day of the plan; without a session id a new day is added */
+const editDay = (planId: number, sessionId?: number) =>
+  router.push({
+    pathname: '/plan-session',
+    params: sessionId ? { planId: String(planId), sessionId: String(sessionId) } : { planId: String(planId) },
+  });
 type LoadState = { status: 'loading' } | { status: 'error'; message: string } | ({ status: 'ready' } & Plans);
 
 // Training plan (M-10): generate a draft, review it day by day and accept it (FR-P1, P3, P7)
@@ -52,6 +60,7 @@ export default function TrainingScreen() {
   const [showing, setShowing] = useState<'draft' | 'active'>('draft');
   const [message, setMessage] = useState<string | null>(null);
   const [accepting, setAccepting] = useState(false);
+  const [editingDetails, setEditingDetails] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -101,11 +110,13 @@ export default function TrainingScreen() {
               Choose the days you can train. Your goal, experience and equipment come from your profile. You review the
               plan before it starts.
             </AppText>
+            <Button title="Build your own plan" variant="secondary" onPress={buildPlan} />
           </Card>
         ) : null}
         <GenerateForm
           settings={settings}
           initialWeekdays={formDays ?? SPLIT_WEEKDAYS[3]}
+          replacesCustomDraft={draft?.source === 'custom'}
           onGenerated={(plan, notice) => {
             setState({ status: 'ready', active, draft: plan, next });
             setShowing('draft');
@@ -132,7 +143,9 @@ export default function TrainingScreen() {
       setMessage(
         apiError.status === 409 || apiError.status === 404
           ? 'This draft can no longer be accepted. Generate the plan again.'
-          : userMessage(apiError),
+          : apiError.details.some((detail) => detail.code === 'empty_plan')
+            ? 'A training day of this draft has no exercises. Add exercises to it or delete the day, then accept.'
+            : userMessage(apiError),
       );
       load();
     } finally {
@@ -142,7 +155,19 @@ export default function TrainingScreen() {
 
   const plan = showing === 'draft' && draft ? draft : (active ?? draft)!;
   const isDraft = plan.status === 'draft';
+  const isOwn = plan.source === 'custom';
   const openForm = () => setFormDays([...weekdaysOf(plan)].sort((a, b) => a - b));
+
+  function detailsSaved(saved: TrainingPlan) {
+    setEditingDetails(false);
+    setMessage('Plan name and goal saved.');
+    setState({
+      status: 'ready',
+      active: active && saved.id === active.id ? saved : active,
+      draft: draft && saved.id === draft.id ? saved : draft,
+      next,
+    });
+  }
 
   function daysSaved(saved: TrainingPlan) {
     setEditingDays(false);
@@ -193,6 +218,7 @@ export default function TrainingScreen() {
             : `Active · ${formatDate(plan.start_date!)} – ${formatDate(plan.end_date!)}`}
         </AppText>
         <AppText variant="caption" color="textMuted">
+          {isOwn ? 'Built by you · ' : ''}
           {describeSettings(plan)}
         </AppText>
         {isDraft ? (
@@ -203,16 +229,35 @@ export default function TrainingScreen() {
               </AppText>
             ) : null}
             <Button title="Accept plan" onPress={() => accept(plan)} loading={accepting} />
-            <Button title="Generate again" variant="secondary" onPress={openForm} />
+            <Button
+              title={isOwn ? 'Generate a plan instead' : 'Generate again'}
+              variant="secondary"
+              onPress={openForm}
+            />
           </View>
         ) : (
           <Button title="Generate a new plan" variant="secondary" onPress={openForm} />
         )}
+        <Button title="Build your own plan" variant="ghost" onPress={buildPlan} />
+        <Button title="Edit name and goal" variant="ghost" onPress={() => setEditingDetails(true)} />
         {/* With 7 sessions every weekday is used, so there is nothing to move */}
         {!editingDays && plan.sessions.length < 7 ? (
           <Button title="Change training days" variant="ghost" onPress={() => setEditingDays(true)} />
         ) : null}
       </Card>
+
+      {editingDetails ? (
+        <PlanDetailsDialog
+          key={plan.id}
+          plan={plan}
+          onSaved={detailsSaved}
+          onClose={() => setEditingDetails(false)}
+          onStale={() => {
+            setEditingDetails(false);
+            load();
+          }}
+        />
+      ) : null}
 
       {editingDays ? (
         <ScheduleEditor plan={plan} onSaved={daysSaved} onCancel={() => setEditingDays(false)} onFailed={load} />
@@ -247,14 +292,23 @@ export default function TrainingScreen() {
           setMessage(null);
           setEditingExercise(exercise);
         }}
-        sessionActions={
-          isDraft
-            ? undefined
-            : (session) => (
-                <Button title="Start this workout" variant="secondary" onPress={() => startWorkout(session.id)} />
-              )
-        }
+        sessionActions={(session) => (
+          <View style={{ gap: spacing.sm }}>
+            {isDraft ? null : (
+              <Button title="Start this workout" variant="secondary" onPress={() => startWorkout(session.id)} />
+            )}
+            <Button
+              title="Edit this day"
+              variant="ghost"
+              accessibilityLabel={`Edit ${session.session_name}`}
+              onPress={() => editDay(plan.id, session.id)}
+            />
+          </View>
+        )}
       />
+      {plan.sessions.length < 7 ? (
+        <Button title="Add a training day" variant="secondary" onPress={() => editDay(plan.id)} />
+      ) : null}
       <Button title="Exercise library" variant="ghost" onPress={() => router.push('/exercises')} />
     </Screen>
   );
