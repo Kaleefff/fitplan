@@ -248,16 +248,20 @@ export default function LogMealScreen() {
     setSaving(true);
     setMessage(null);
     try {
-      await createNutritionLog({
-        client_uuid: clientUuid,
-        log_date: date,
-        meal_type: mealType,
-        planned_meal_id: plannedMealId,
-        hunger_level_before: hunger.before,
-        hunger_level_after: hunger.after,
-        items: items.map((item) => ({ food_item_id: item.food_item_id, grams: item.grams })),
-        ...(oneOffs.length > 0 ? { custom_items: oneOffs.map(toCustomItemInput) } : {}),
-      });
+      const names = Object.fromEntries(items.map((item) => [item.food_item_id, item.name]));
+      await createNutritionLog(
+        {
+          client_uuid: clientUuid,
+          log_date: date,
+          meal_type: mealType,
+          planned_meal_id: plannedMealId,
+          hunger_level_before: hunger.before,
+          hunger_level_after: hunger.after,
+          items: items.map((item) => ({ food_item_id: item.food_item_id, grams: item.grams })),
+          ...(oneOffs.length > 0 ? { custom_items: oneOffs.map(toCustomItemInput) } : {}),
+        },
+        names,
+      );
       router.back();
     } catch (error) {
       setMessage(logErrorMessage(toApiError(error)));

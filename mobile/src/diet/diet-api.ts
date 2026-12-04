@@ -1,6 +1,8 @@
 import { api, unwrap } from '@/api/client';
 import { ApiError } from '@/api/errors';
 import type { components } from '@/api/schema';
+import { rememberFoods, searchCachedFoods, unlessUnreachable } from '@/offline/local-logs';
+import { isOnline } from '@/offline/network';
 import { createDraftStore } from '@/plans/draft-store';
 import { daysBetween } from '@/utils/dates';
 
@@ -78,7 +80,9 @@ export async function getDraftDietPlan(): Promise<DietPlan | null> {
     plan = await unwrap(api.GET('/diet-plans/{plan_id}', { params: { path: { plan_id: id } } }));
   } catch (error) {
     if (!(error instanceof ApiError && error.status === 404)) {
-      throw error;
+      // Offline the draft is not shown (plan changes are online-only); it stays remembered
+      unlessUnreachable(error);
+      return null;
     }
   }
   if (plan?.status !== 'draft') {
@@ -128,16 +132,28 @@ export function saveExcludedFoods(foodIds: number[]): Promise<FoodItem[]> {
 
 export const FOOD_SEARCH_LIMIT = 20;
 
-/** First page of the food database matching the text (FR-P8) */
+/**
+ * First page of the food database matching the text (FR-P8). The foods found are kept on the
+ * phone; without a connection only those kept foods are searched (M-20).
+ */
 export async function searchFoods(text: string): Promise<FoodItem[]> {
-  const page = await unwrap(api.GET('/foods', { params: { query: { q: text, limit: FOOD_SEARCH_LIMIT } } }));
-  return page.items;
+  if (!isOnline()) return searchCachedFoods(text, FOOD_SEARCH_LIMIT);
+  try {
+    const page = await unwrap(api.GET('/foods', { params: { query: { q: text, limit: FOOD_SEARCH_LIMIT } } }));
+    await rememberFoods(page.items);
+    return page.items;
+  } catch (error) {
+    unlessUnreachable(error);
+    return searchCachedFoods(text, FOOD_SEARCH_LIMIT);
+  }
 }
 
 /** null when the food is unknown or no longer active */
 export async function getFood(foodId: number): Promise<FoodItem | null> {
   try {
-    return await unwrap(api.GET('/foods/{food_id}', { params: { path: { food_id: foodId } } }));
+    const food = await unwrap(api.GET('/foods/{food_id}', { params: { path: { food_id: foodId } } }));
+    await rememberFoods([food]);
+    return food;
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) {
       return null;

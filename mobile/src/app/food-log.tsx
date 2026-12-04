@@ -143,7 +143,7 @@ export default function FoodLogScreen() {
     if (!deleting) return;
     setBusy(true);
     try {
-      await deleteNutritionLog(deleting.id);
+      await deleteNutritionLog(deleting);
       setMessage(`The ${mealTypeLabel(deleting.meal_type).toLowerCase()} was deleted.`);
     } catch (error) {
       const apiError = toApiError(error);

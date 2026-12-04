@@ -133,7 +133,7 @@ describe('BodyMetricsScreen (M-17)', () => {
     await fireEvent.press(await screen.findByRole('button', { name: 'Delete the measurement of 5 Nov 2026' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Delete' }));
 
-    expect(mockDelete).toHaveBeenCalledWith(1);
+    expect(mockDelete).toHaveBeenCalledWith(expect.objectContaining({ id: 1, client_uuid: expect.any(String) }));
     expect(await screen.findByText('Deleted the measurement of 5 Nov 2026.')).toBeOnTheScreen();
     expect(mockCompleteProfile).toHaveBeenCalled();
   });

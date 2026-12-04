@@ -6,6 +6,7 @@ import { useEffect } from 'react';
 import { useSession, SessionProvider } from '@/auth/session';
 import { ConnectionProblem } from '@/components/connection-problem';
 import { useAppTheme } from '@/hooks/use-app-theme';
+import { OfflineSync } from '@/offline/offline-sync';
 import { ReminderSync } from '@/reminders/reminder-sync';
 import { navigationTheme } from '@/theme/navigation-theme';
 import { AppThemeProvider } from '@/theme/theme-provider';
@@ -44,6 +45,7 @@ function RootNavigator() {
     <ThemeProvider value={navigationTheme(scheme, colors)}>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       {status === 'signedIn' ? <ReminderSync userId={user?.id ?? null} /> : null}
+      {status === 'signedIn' ? <OfflineSync /> : null}
       {status === 'unreachable' ? (
         <ConnectionProblem />
       ) : (

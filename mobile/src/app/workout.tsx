@@ -13,6 +13,7 @@ import { OptionGroup } from '@/components/option-group';
 import { Screen } from '@/components/screen';
 import { TextField } from '@/components/text-field';
 import { useAppTheme } from '@/hooks/use-app-theme';
+import { savedOffline } from '@/offline/local-logs';
 import { minTouchSize } from '@/theme/tokens';
 import { getActivePlan, type TrainingSession } from '@/training/training-api';
 import { isoDate } from '@/utils/dates';
@@ -113,6 +114,22 @@ function ResultView({ result, session }: { result: WorkoutResult; session: Train
   const nameOfPlanned = (id: number) => session.exercises.find((e) => e.id === id)?.exercise_name ?? 'Exercise';
   const nameOfExercise = (id: number) =>
     session.exercises.find((e) => e.exercise_id === id)?.exercise_name ?? 'Exercise';
+
+  if (savedOffline(result)) {
+    // Synced later, a workout updates the records but never adapts the plan (api-rules.md Sync)
+    return (
+      <Screen>
+        <Card style={{ gap: spacing.sm }}>
+          <AppText variant="title">Workout saved on this phone</AppText>
+          <AppText color="textMuted">
+            {session.session_name} is sent to the server when you are back online. A workout sent later counts for your
+            records, but your plan stays the same for the next workout.
+          </AppText>
+        </Card>
+        <Button title="Back to plan" onPress={() => router.back()} />
+      </Screen>
+    );
+  }
 
   return (
     <Screen>
@@ -244,7 +261,8 @@ export default function WorkoutScreen() {
     setMessage(null);
     try {
       const input = toWorkoutInput({ clientUuid, sessionId: session.id, logDate: isoDate(), rpe, drafts });
-      setResult(await logWorkout(input));
+      const names = Object.fromEntries(session.exercises.map((e) => [e.exercise_id, e.exercise_name]));
+      setResult(await logWorkout(input, names));
       rest.skip();
     } catch (error) {
       setMessage(userMessage(toApiError(error)));

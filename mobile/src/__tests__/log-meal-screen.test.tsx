@@ -121,18 +121,21 @@ describe('LogMealScreen (M-14)', () => {
     await fireEvent.press(screen.getAllByRole('radio', { name: '6' })[0]);
     await fireEvent.press(screen.getByRole('button', { name: 'Save meal' }));
 
-    expect(mockCreate).toHaveBeenCalledWith({
-      client_uuid: UUID,
-      log_date: today,
-      meal_type: 'breakfast',
-      planned_meal_id: 11,
-      hunger_level_before: 6,
-      hunger_level_after: null,
-      items: [
-        { food_item_id: 1, grams: 80 },
-        { food_item_id: 2, grams: 250 },
-      ],
-    });
+    expect(mockCreate).toHaveBeenCalledWith(
+      {
+        client_uuid: UUID,
+        log_date: today,
+        meal_type: 'breakfast',
+        planned_meal_id: 11,
+        hunger_level_before: 6,
+        hunger_level_after: null,
+        items: [
+          { food_item_id: 1, grams: 80 },
+          { food_item_id: 2, grams: 250 },
+        ],
+      },
+      { 1: 'Oats', 2: 'Milk' },
+    );
     expect(mockBack).toHaveBeenCalled();
   });
 
@@ -163,6 +166,8 @@ describe('LogMealScreen (M-14)', () => {
         planned_meal_id: null,
         items: [{ food_item_id: 9, grams: 150 }],
       }),
+      // The names show the meal in the food log while it waits to be sent offline (M-20)
+      { 9: 'Banana' },
     );
   });
 
@@ -218,6 +223,7 @@ describe('LogMealScreen (M-14)', () => {
         items: [],
         custom_items: [{ name: 'Chocolate bar', grams: 50, kcal: 244, protein: 4.3, fat: 12, carbs: 30.5 }],
       }),
+      {},
     );
     expect(mockCreateFood).not.toHaveBeenCalled();
   });
@@ -254,7 +260,9 @@ describe('LogMealScreen (M-14)', () => {
     );
     expect(await screen.findByText('Protein bar is saved in your foods and added to this meal.')).toBeOnTheScreen();
     await fireEvent.press(screen.getByRole('button', { name: 'Save meal' }));
-    expect(mockCreate).toHaveBeenCalledWith(expect.objectContaining({ items: [{ food_item_id: 77, grams: 50 }] }));
+    expect(mockCreate).toHaveBeenCalledWith(expect.objectContaining({ items: [{ food_item_id: 77, grams: 50 }] }), {
+      77: 'Protein bar',
+    });
     expect(mockCreate.mock.calls[0][0].custom_items).toBeUndefined();
   });
 

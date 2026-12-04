@@ -6,6 +6,7 @@ import type { components } from '@/api/schema';
 import { createAuthManager } from '@/auth/auth-manager';
 import { clearUserData } from '@/auth/local-data';
 import { tokenStore } from '@/auth/token-store';
+import { withReadCache } from '@/offline/read-cache';
 
 type User = components['schemas']['User'];
 type Profile = components['schemas']['Profile'];
@@ -55,8 +56,8 @@ export const authManager = createAuthManager({
   requestRefresh: (refreshToken) => unwrap(api.POST('/auth/refresh', { body: { refresh_token: refreshToken } })),
 });
 
-// Every API call from now on goes through the token layer
-setTransport(authManager.authorizedFetch);
+// Every API call from now on goes through the token layer; plans and the account are also kept for offline use (M-20)
+setTransport(withReadCache(authManager.authorizedFetch));
 
 const SessionContext = createContext<Session | null>(null);
 
@@ -105,7 +106,16 @@ async function restoreSession(): Promise<SessionState> {
     }
     return await loadAccountState();
   } catch (error) {
-    return { status: 'unreachable', user: null, profile: null, problem: userMessage(toApiError(error)) };
+    const problem = userMessage(toApiError(error));
+    if (toApiError(error).status !== 0) {
+      return { status: 'unreachable', user: null, profile: null, problem };
+    }
+    // Offline: the account as last loaded opens the app, and the logs are saved on the phone (NFR-OFF)
+    try {
+      return await loadAccountState();
+    } catch {
+      return { status: 'unreachable', user: null, profile: null, problem };
+    }
   }
 }
 
