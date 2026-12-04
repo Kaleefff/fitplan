@@ -54,6 +54,9 @@ export function withReadCache(send: Transport): Transport {
     if (cached && !isOnline()) {
       const copy = await cachedRead(path).catch(() => null);
       if (copy) return replay(copy);
+      // Known to be out of reach: fail at once instead of waiting for another timeout (a launch
+      // without a server would otherwise wait once per read before showing "Cannot connect")
+      throw new TypeError('The server is out of reach and this read is not kept on the phone');
     }
     let response: Response;
     try {
@@ -66,12 +69,13 @@ export function withReadCache(send: Transport): Transport {
     }
     reportServerReached(true);
     if (cached && (response.ok || response.status === 404)) {
-      try {
-        const body = await response.clone().text();
-        await (await localStore()).setValue(PREFIX + path, JSON.stringify({ status: response.status, body }));
-      } catch {
-        // A read that cannot be stored is only missing offline
-      }
+      // Stored in the background: a slow store never delays the answer
+      const status = response.status;
+      response
+        .clone()
+        .text()
+        .then(async (body) => (await localStore()).setValue(PREFIX + path, JSON.stringify({ status, body })))
+        .catch(() => undefined); // a read that cannot be stored is only missing offline
     }
     return response;
   };

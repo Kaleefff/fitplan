@@ -13,6 +13,8 @@ jest.mock('@/offline/sync', () => ({ syncOnce: (...args: unknown[]) => mockSyncO
 jest.mock('@/offline/caches', () => ({ refreshCaches: async () => undefined }));
 
 const URL = 'http://10.0.2.2:8000/api/v1';
+/** Lets the background write of the cache finish */
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 const plan = JSON.stringify({ id: 3, name: 'Push Pull Legs' });
 
 beforeEach(() => {
@@ -30,6 +32,7 @@ describe('read cache (api-rules.md Sync)', () => {
     const send = jest.fn().mockResolvedValueOnce(new Response(plan, { status: 200 }));
     const transport = withReadCache(send);
     await transport(new Request(`${URL}/training-plans/active`));
+    await flush();
 
     send.mockRejectedValueOnce(new TypeError('Network request failed'));
     const offline = await transport(new Request(`${URL}/training-plans/active`));
@@ -51,11 +54,19 @@ describe('read cache (api-rules.md Sync)', () => {
     const transport = withReadCache(send);
     await transport(new Request(`${URL}/diet-plans/active`));
     await transport(new Request(`${URL}/foods?q=ban`));
+    await flush();
 
     setDeviceOnline(false);
     expect((await transport(new Request(`${URL}/diet-plans/active`))).status).toBe(404);
     send.mockRejectedValueOnce(new TypeError('Network request failed'));
     await expect(transport(new Request(`${URL}/foods?q=ban`))).rejects.toThrow('Network request failed');
+  });
+
+  it('fails at once offline for a read that is not kept, without waiting for the network', async () => {
+    const send = jest.fn();
+    reportServerReached(false);
+    await expect(withReadCache(send)(new Request(`${URL}/users/me`))).rejects.toThrow('out of reach');
+    expect(send).not.toHaveBeenCalled();
   });
 
   it('marks the server as reached again after an answer', async () => {
