@@ -79,6 +79,8 @@ function RootNavigator() {
             <Stack.Screen name="foods" options={{ title: 'Food Database' }} />
             <Stack.Screen name="plan-builder" options={{ title: 'Build Your Plan' }} />
             <Stack.Screen name="plan-session" options={{ title: 'Training Day' }} />
+            <Stack.Screen name="diet-targets" options={{ title: 'Your Own Targets' }} />
+            <Stack.Screen name="diet-day" options={{ title: 'Meals of the Day' }} />
           </Stack.Protected>
           {/* The mailed reset link (M-05) opens it in every state */}
           <Stack.Screen name="reset-password" options={{ title: 'New Password' }} />

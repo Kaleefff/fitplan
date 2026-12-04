@@ -150,3 +150,81 @@ describe('DietScreen', () => {
     expect(mockPush).toHaveBeenLastCalledWith('/excluded-foods');
   });
 });
+
+describe('DietScreen own plans (M-26, FR-P12, FR-P16)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockGetActive.mockResolvedValue(null);
+    mockGetDraft.mockResolvedValue(null);
+  });
+
+  const own = (extra: Partial<DietPlan> = {}) =>
+    plan('draft', {
+      name: 'Custom diet, 1100 kcal',
+      source: 'custom',
+      daily_cal_goal: 1100,
+      warnings: [{ code: 'below_recommended_minimum', minimum: 1200 }],
+      meals: [meal(1, 1)],
+      ...extra,
+    });
+
+  it('offers own targets when there is no plan', async () => {
+    await renderWithTheme(<DietScreen />);
+    await screen.findByText('Set your own targets');
+    await press('Set your own targets');
+    expect(mockPush).toHaveBeenCalledWith('/diet-targets');
+  });
+
+  it('shows an own draft with its warning, and edits its targets and days', async () => {
+    mockGetDraft.mockResolvedValue(own());
+    await renderWithTheme(<DietScreen />);
+
+    expect(await screen.findByText(/Built by you · /)).toBeOnTheScreen();
+    expect(
+      screen.getByLabelText('Warning: The daily target is below the recommended minimum of 1200 kcal.'),
+    ).toBeOnTheScreen();
+    // Own meals are not generated, so their foods do not open the excluded foods
+    expect(screen.queryByRole('button', { name: 'Food 1.1, 150 grams' })).not.toBeOnTheScreen();
+    expect(screen.getByText('Food 1.1')).toBeOnTheScreen();
+
+    // One way to the targets of a plan: "Set your own targets" is offered only without a plan
+    expect(screen.queryByRole('button', { name: 'Set your own targets' })).not.toBeOnTheScreen();
+    await press('Edit targets');
+    expect(mockPush).toHaveBeenLastCalledWith({ pathname: '/diet-targets', params: { planId: '2' } });
+    await press('Edit meals of day 1');
+    expect(mockPush).toHaveBeenLastCalledWith({ pathname: '/diet-day', params: { planId: '2', day: '1' } });
+
+    await fireEvent.press(screen.getByRole('radio', { name: 'Day 2' }));
+    expect(
+      screen.getByText('No meals planned for day 2. Your targets still count in the food log.'),
+    ).toBeOnTheScreen();
+    await press('Add meals to day 2');
+    expect(mockPush).toHaveBeenLastCalledWith({ pathname: '/diet-day', params: { planId: '2', day: '2' } });
+  });
+
+  it('asks before generating over an own draft', async () => {
+    mockGetDraft.mockResolvedValue(own());
+    mockGenerate.mockResolvedValue(plan('draft'));
+    await renderWithTheme(<DietScreen />);
+
+    await screen.findByText('Generate a plan instead');
+    await press('Generate a plan instead');
+    await press('Generate diet plan');
+    expect(screen.getByText('Replace your unsaved custom plan?')).toBeOnTheScreen();
+    expect(mockGenerate).not.toHaveBeenCalled();
+    await press('Replace it');
+    expect(mockGenerate).toHaveBeenCalledWith({ meals_per_day: 3, diet_type: 'omnivore', dietary_restrictions: null });
+  });
+
+  it('generates over a generated draft without asking', async () => {
+    mockGetDraft.mockResolvedValue(plan('draft'));
+    mockGenerate.mockResolvedValue(plan('draft'));
+    await renderWithTheme(<DietScreen />);
+
+    await screen.findByText('Generate again');
+    await press('Generate again');
+    await press('Generate diet plan');
+    expect(screen.queryByText('Replace your unsaved custom plan?')).not.toBeOnTheScreen();
+    expect(mockGenerate).toHaveBeenCalled();
+  });
+});
