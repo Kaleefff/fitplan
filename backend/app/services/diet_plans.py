@@ -13,7 +13,6 @@ from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Protocol
-from zoneinfo import ZoneInfo
 
 from anyio import to_thread
 
@@ -36,7 +35,13 @@ from app.domain.nutrition import (
     split_targets,
 )
 from app.services.profile import ProfileView
-from app.services.training_plans import Rejected, field_path, missing_fields, rejected_error
+from app.services.training_plans import (
+    Rejected,
+    field_path,
+    missing_fields,
+    plan_start,
+    rejected_error,
+)
 
 
 @dataclass(frozen=True)
@@ -357,6 +362,7 @@ class DietPlanService:
         self, user_id: int, plan_id: int, start: date | None, timezone: str, now: datetime
     ) -> DietPlanView:
         """As 4.8: only a draft; archives the active plan; end = start + 56 days."""
+        start = plan_start(start, timezone, now)
         async with self._unit_of_work() as store:
             await store.lock_user(user_id)
             plan = await store.get_plan(user_id, plan_id)
@@ -364,7 +370,6 @@ class DietPlanService:
                 raise AppError(404, ErrorCode.NOT_FOUND, "Not found")
             if plan.status != "draft":
                 raise AppError(409, ErrorCode.CONFLICT, f"The plan is {plan.status}, not a draft")
-            start = start or now.astimezone(ZoneInfo(timezone)).date()
             await store.activate(user_id, plan_id, start, start + timedelta(PLAN_DURATION_DAYS))
             return await self._read(store, user_id, plan_id)
 

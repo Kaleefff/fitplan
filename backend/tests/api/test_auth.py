@@ -61,6 +61,13 @@ def test_names_are_trimmed(api, repos):
     assert (repos.users.rows[1].name, repos.users.rows[1].surname) == ("Ann", "Nowak")
 
 
+def test_the_email_is_stored_lowercased_as_a_whole(api, repos):
+    _register(api, email="Ann.Smith@Example.COM")
+
+    assert repos.users.rows[1].email == "ann.smith@example.com"
+    assert _login(api, email="ANN.SMITH@example.com").status_code == 200
+
+
 def test_duplicate_email_is_409_on_the_email_field(api):
     _register(api)
     response = _register(api)

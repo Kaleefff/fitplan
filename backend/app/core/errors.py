@@ -10,10 +10,14 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict
 from pydantic.json_schema import SkipJsonSchema
+from sqlalchemy.exc import DataError
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.routing import Match
 
 logger = logging.getLogger(__name__)
+
+POOL_RETRY_AFTER_SECONDS = 1
 
 
 class ErrorCode(StrEnum):
@@ -31,6 +35,7 @@ class ErrorCode(StrEnum):
     INVALID_SWAP = "invalid_swap"
     INSUFFICIENT_DATA = "insufficient_data"
     AI_UNAVAILABLE = "ai_unavailable"
+    SERVICE_UNAVAILABLE = "service_unavailable"
     INTERNAL_ERROR = "internal_error"
 
 
@@ -151,7 +156,35 @@ async def _http_error_handler(request: Request, exc: StarletteHTTPException) -> 
     )
 
 
-async def _unhandled_error_handler(request: Request, exc: Exception) -> JSONResponse:
+async def _data_error_handler(request: Request, exc: DataError) -> JSONResponse:
+    """api-rules.md "Conventions": a value the database refuses (SQLSTATE class 22) is
+    422; the driver message may hold the value, so neither the answer nor the log has it."""
+    sqlstate = getattr(exc.orig, "sqlstate", None)
+    logger.warning(
+        "Database refused a value on %s %s (SQLSTATE %s)",
+        request.method,
+        request.url.path,
+        sqlstate,
+    )
+    detail = {"code": "invalid_value", "message": "A value is not accepted by the database"}
+    return JSONResponse(
+        status_code=422,
+        content=error_body(ErrorCode.VALIDATION_ERROR, "Request validation failed", [detail]),
+    )
+
+
+async def _pool_timeout_handler(request: Request, _: PoolTimeoutError) -> JSONResponse:
+    """api-rules.md "Conventions": an exhausted pool is 503; one log line, no traceback."""
+    logger.warning("Database pool exhausted on %s %s", request.method, request.url.path)
+    return JSONResponse(
+        status_code=503,
+        content=error_body(ErrorCode.SERVICE_UNAVAILABLE, "Service is busy, try again"),
+        headers={"Retry-After": str(POOL_RETRY_AFTER_SECONDS)},
+    )
+
+
+def unhandled_error_response(request: Request) -> JSONResponse:
+    """The 500 of an unexpected error; logs it with its traceback."""
     logger.exception("Unhandled error on %s %s", request.method, request.url.path)
     return JSONResponse(
         status_code=500,
@@ -160,7 +193,9 @@ async def _unhandled_error_handler(request: Request, exc: Exception) -> JSONResp
 
 
 def register_error_handlers(app: FastAPI) -> None:
+    # Unexpected errors are answered by UnhandledErrorMiddleware (core/middleware.py)
     app.add_exception_handler(AppError, _app_error_handler)
     app.add_exception_handler(RequestValidationError, _validation_error_handler)
     app.add_exception_handler(StarletteHTTPException, _http_error_handler)
-    app.add_exception_handler(Exception, _unhandled_error_handler)
+    app.add_exception_handler(DataError, _data_error_handler)
+    app.add_exception_handler(PoolTimeoutError, _pool_timeout_handler)

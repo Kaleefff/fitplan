@@ -25,7 +25,7 @@ cp .env.example .env
 
 Open `.env` and set your own passwords. Docker Compose reads only `.env`, never `.env.example`.
 `.env` is in `.gitignore` and must never be committed. Check with `git check-ignore .env`; it should print `.env`.
-Set `JWT_SECRET` as well (the command is in the comment above it); without it login and registration fail.
+Set `JWT_SECRET` as well (the command is in the comment above it); without it, or with one shorter than 32 bytes, the backend does not start and its log names the variable.
 
 ## 3. Start the services and create the schema
 
@@ -123,7 +123,7 @@ The same services behind a TLS reverse proxy, with secrets outside the repositor
 What changes compared with dev:
 
 - Only the proxy (nginx) publishes a port: HTTPS on `HTTPS_PORT` (default 443). Nothing listens on plain HTTP. PostgreSQL, MongoDB, the backend, ai-service and Mailpit are reachable only inside the compose network.
-- The proxy allows TLS 1.2 and 1.3 only, sends HSTS once on every response, limits bodies to 10 MB (the backend still enforces 1 MiB and 9 MiB on the photo upload), and is the hard rate limit of the auth routes (`api-rules.md`): register, login, forgot password and `POST /users/me/{email,password,delete}`, 30 per minute per client IP with a burst of 10, then 429 `rate_limited` with `Retry-After: 60`. The app's own limit (10 per 60 s) normally answers first.
+- The proxy allows TLS 1.2 and 1.3 only, sends HSTS once on every response, limits bodies to 10 MB (the backend still enforces 1 MiB and 9 MiB on the photo upload), and is the hard rate limit of the auth routes (`api-rules.md`): register, login, forgot password, password reset and `POST /users/me/{email,password,delete}`, 30 per minute per client IP with a burst of 10, then 429 `rate_limited` with `Retry-After: 60`. The app's own limit (10 per 60 s) normally answers first.
 - The backend trusts `X-Forwarded-For` only from the proxy's fixed address (`FORWARDED_ALLOW_IPS`), so the rate limits see the client's IP. On Docker Desktop (Windows, macOS) every client on the host or the LAN reaches the proxy from Docker's gateway, so all of them share one IP in both limits; on a Linux host the real client IPs come through.
 - A one-shot `migrate` service applies the migrations and loads the reference data before the backend and the scheduler start, so a clean instance comes up complete.
 - Mailpit is an internal SMTP sink only; password reset mail is not delivered anywhere (`questions.md` [Z-01] smtp-prod).

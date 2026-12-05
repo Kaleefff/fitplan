@@ -26,7 +26,7 @@ server-side apart from the photo rows, which include the upload.
 - **Diet generation passes only with 8 workers.** With 4 workers its p95 is 3.6 s.
 - **Photo analysis passes on upscaled photos only.** No camera originals were measured. A
   real 12 MP photo is larger and would probably need 10–14 s on the 4G profile (finding F4).
-- **An exhausted pool answers 500, not 503** (finding F1).
+- **An exhausted pool answered 500, not 503** (finding F1, fixed since: it now answers 503).
 
 ## Setup
 
@@ -334,7 +334,7 @@ The photo probe (`scripts/loadtest/photo_probe.py`) runs in its own container:
 
 | # | Owner | Finding | Evidence | Proposal |
 | --- | --- | --- | --- | --- |
-| F1 | API (Maksym) | An exhausted pool returns `500 internal_error` without `Retry-After`, not `503 service_unavailable` (api-rules.md), and logs a traceback per request. The contract has no `service_unavailable` code; openapi's `ServiceUnavailable` describes only `ai_unavailable`. | Pool exhaustion | A handler for `sqlalchemy.exc.TimeoutError` in `backend/app/core/errors.py` that answers 503 with `Retry-After` and logs one line; a contract PR (API + APP) for the code. |
+| F1 | API (Maksym) | An exhausted pool returns `500 internal_error` without `Retry-After`, not `503 service_unavailable` (api-rules.md), and logs a traceback per request. The contract has no `service_unavailable` code; openapi's `ServiceUnavailable` describes only `ai_unavailable`. | Pool exhaustion | A handler for `sqlalchemy.exc.TimeoutError` in `backend/app/core/errors.py` that answers 503 with `Retry-After` and logs one line; a contract PR (API + APP) for the code. Fixed: that handler now answers 503 `service_unavailable` with `Retry-After: 1` and logs one warning line without a traceback; the contract has the code. Not re-measured. |
 | F2 | API (Maksym) | Diet generation is CPU-heavy (p50 260–420 ms per call even at 25 users, against 37–42 ms for training generation) and runs in the anyio thread pool inside the worker's event-loop process. Its p95 at 500 users is 3.6 s with 4 workers and 1,900 ms with 8; p99 4,300 ms. | Baseline and 500 users | A process pool or a limit of concurrent generations per worker in `backend/app/services/diet_plans.py`, so one generation does not slow every other request on that worker. |
 | F3 | API (Maksym); criterion: team | NFR-SCALE fails with every config: aggregate ratio 1.34 (4 workers) and 1.28 (8 workers), 13 of 14 endpoints above 1.2. The backend is CPU-bound (peaks of 303 % with 8 workers and 387 % with 4 workers, in % of one core), while in the full runs PostgreSQL stays at or below 35 % CPU and uses at most 30 of 80 connections. | Sizing, Baseline and 500 users | Less CPU per request (F2 first). questions.md `[T-04] scale-criterion` asks whether the criterion stays as written. |
 | F4 | APP (Oleksandr) | Risk: `scan.tsx` uploads the full camera resolution at quality 0.7. Measured photos pass on 4G (p95 7.28 s), but they are an underestimate. A real 2–3 MB photo needs about 8–12 s to upload at 2 Mbit/s, plus about 2 s on the server, so probably 10–14 s. | Photo analysis | Resize to `MAX_SIDE_PX` (1024) on the longer side before upload. ai-service shrinks it to that size anyway, so accuracy is unaffected; row (a) shows a p95 of 4.35 s at that size. |
