@@ -81,6 +81,8 @@ Expected: `postgres` and `mongo` are `ok`. The Mailpit inbox (mails sent by the 
 | DBeaver (PostgreSQL)      | Host `localhost`, port `5432`, database `fitplan`, user and password from `.env` |
 | MongoDB Compass / mongosh | `mongodb://USER:PASSWORD@localhost:27017/?authSource=admin`                      |
 
+PostgreSQL, MongoDB and Mailpit listen on `127.0.0.1` only (M18), so connect from the machine that runs Docker. The backend port listens on every interface, because the phone on the LAN calls the API there.
+
 ## Database roles
 
 Two logins per database (M1). The backend and the scheduler never log in as the owner:
