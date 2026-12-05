@@ -593,13 +593,14 @@ class MemoryStore:
         names = sorted(generated.exercise_names())
         self._ids = exercise_ids or {name: i for i, name in enumerate(names, start=1)}
 
-    async def record_days(self, user_id: int) -> int:
+    async def record_days(self, user_id: int, today: date) -> int:
         r = self._rows
-        return len(
+        days = (
             {w["measured_on"] for w in r.weigh_ins}
             | {w.log["log_date"] for w in r.workouts}
             | {n["log_date"] for n in r.nutrition_logs}
         )
+        return len({d for d in days if d <= today})
 
     async def data(self, user_id: int, start: date, end: date) -> AnalyticsData:
         r = self._rows

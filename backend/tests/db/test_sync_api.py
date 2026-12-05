@@ -524,6 +524,44 @@ def test_invalid_data_is_rejected_with_item_relative_fields_and_later_items_stil
     )
 
 
+def test_a_value_the_database_refuses_rejects_only_that_item(api, monkeypatch):
+    """api-rules.md "Sync" (g): a value that passes validation but that PostgreSQL refuses
+    (SQLSTATE class 22) rejects only its item, 422 `invalid_value` without `field`; its
+    transaction is rolled back and the items before and after it apply. No real input is
+    known to reach this, so the store raises a genuine class-22 error after its insert."""
+    from app.db.repositories.body_metrics import SqlBodyMetricsStore
+
+    insert = SqlBodyMetricsStore.insert
+
+    async def refused_after_insert(self, user_id, values, client_uuid):
+        metrics_id = await insert(self, user_id, values, client_uuid)
+        if float(values.weight) == 77.7:
+            await self._session.execute(text("SELECT 1 / 0"))  # SQLSTATE 22012
+        return metrics_id
+
+    monkeypatch.setattr(SqlBodyMetricsStore, "insert", refused_after_insert)
+    headers = _login(api)
+    before, refused, after = _uuid(), _uuid(), _uuid()
+
+    results = _push(
+        api,
+        headers,
+        _create("body_metrics", before, _metrics(TODAY - timedelta(days=2), 80)),
+        _create("body_metrics", refused, _metrics(TODAY - timedelta(days=1), 77.7)),
+        _create("body_metrics", after, _metrics(TODAY, 79)),
+    )
+
+    assert _statuses(results) == ["applied", "rejected", "applied"]
+    error = results[1]["error"]
+    assert error["code"] == "validation_error"
+    assert error["details"] == [
+        {"code": "invalid_value", "message": "A value is not accepted by the database"}
+    ]
+    assert _row("body_metrics", refused) is None
+    assert _row("body_metrics", before) is not None
+    assert _row("body_metrics", after) is not None
+
+
 def test_an_item_of_the_wrong_shape_is_rejected_before_anything_else(api):
     """Push item shape: a delete with data, a create without data, and a
     data.client_uuid other than the item's."""

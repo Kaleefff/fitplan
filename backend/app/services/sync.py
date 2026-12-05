@@ -15,6 +15,7 @@ Pull reads DB-13's change feed (`SqlSyncStore.changes_since`) after the client's
 cursor; a cursor the server did not make is 422 `validation_error` at `query.cursor`.
 """
 
+import logging
 import uuid
 from collections.abc import Callable, Sequence
 from contextlib import AbstractAsyncContextManager
@@ -24,7 +25,9 @@ from decimal import Decimal
 from enum import StrEnum
 from typing import Any, Protocol
 
-from app.core.errors import AppError, ErrorCode
+from sqlalchemy.exc import DataError
+
+from app.core.errors import AppError, ErrorCode, data_error
 from app.db.repositories.nutrition_logs import NutritionLogIn, NutritionLogView
 from app.db.repositories.sync import (
     BODY_METRICS,
@@ -53,6 +56,8 @@ from app.services.workouts import (
     WorkoutStore,
     WorkoutView,
 )
+
+logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------- stores
 
@@ -292,6 +297,16 @@ class SyncService:
                 return await self._apply(stores, user_id, item, timezone, now)
         except AppError as error:  # the transaction is rolled back: nothing of the item
             return PushResult(item.client_uuid, PushStatus.REJECTED, error=_relative(error))
+        except DataError as exc:
+            # a value PostgreSQL refuses after validation (SQLSTATE class 22) rejects only
+            # this item; its transaction is rolled back (api-rules.md "Sync" (g)). The
+            # driver message may hold the value, so the log has the SQLSTATE only.
+            logger.warning(
+                "Sync push: database refused a %s item (SQLSTATE %s)",
+                item.entity,
+                getattr(exc.orig, "sqlstate", None),
+            )
+            return PushResult(item.client_uuid, PushStatus.REJECTED, error=data_error())
 
     async def _apply(
         self, stores: SyncStores, user_id: int, item: PushItem, timezone: str, now: datetime

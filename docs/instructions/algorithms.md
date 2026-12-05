@@ -154,6 +154,7 @@ e1RM: 100 × 1 = 100; 100 × 5 = 116.67; 60 × 10 = 80.0.
 
 - Workouts % = workouts done in the part of the period the active plan covers ÷ (sessions per week × covered days / 7) × 100; null without an active plan.
 - Diet % = days from the active diet plan's start whose logged kcal are within ±10 % (inclusive) of the target ÷ days × 100; days without logs fail.
+- Analytics windows (they end today) use the active plans. A report uses, for each day of its period, the plan in force that day: among the user's active and archived plans with `start_date` <= day <= `end_date`, the one with the latest `start_date` (the later created on a tie; archiving keeps the original `end_date`, so an archived plan overlaps its successor). Workouts % then divides by Σ sessions per week × days under that plan / 7 (also the report's `training_sessions_planned`), and Diet % checks each day against the target of its plan; with one plan both equal the rules above. A day under no plan is not covered.
 
 ## 8. Analytics (FR-R1, R3, R5)
 
@@ -161,7 +162,7 @@ Windows in the user's time zone: `week` = today − 6 to today, `month` 30 days,
 
 Metrics: weight change = last − first weigh-in (null with < 2); total workouts and average per week (total ÷ days/7); average calories over days with a log; tonnage = Σ reps × weight of completed sets with weight > 0; key lifts = three exercises with most workouts (then most sets, counting every logged set: incomplete, 0 kg and over-12-rep sets included), first and best e1RM of completed sets with weight > 0 and 1–12 reps; an exercise without such a set has no e1RM and is skipped, so the next one takes its place; first = the best e1RM on the earliest day in the window on which the exercise has such a set. Chart series: weight per weigh-in, tonnage per workout day, calories per logged day, workouts per week, and `workout_compliance` and `diet_compliance` per ISO week (dated Monday): Workouts % and Diet % of section 7 over the days of that week inside the window, null where section 7 gives null.
 
-Minimum data (FR-R5): at least 7 distinct days with any record over the whole history, else `status: "insufficient_data"` and no series. A window without data gives null metrics and `key_lifts: []`.
+Minimum data (FR-R5): at least 7 distinct days with any record over the whole history up to today in the user's time zone (a record dated tomorrow counts from tomorrow on), else `status: "insufficient_data"` and no series. A window without data gives null metrics and `key_lifts: []`, except compliance, which is still section 7: 0 % under a plan that covers the window, null without one.
 
 ## 9. Goal prediction (FR-R4)
 

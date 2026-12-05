@@ -11,7 +11,16 @@ from datetime import timedelta
 from pypdf import PdfReader
 
 from tests.db import test_analytics_queries as analytics
-from tests.db.test_analytics_queries import TODAY, _fixture_week, _login, _weigh_in, day
+from tests.db.test_analytics_queries import (
+    TODAY,
+    _fixture_week,
+    _kcal,
+    _login,
+    _sql,
+    _weigh_in,
+    _workout,
+    day,
+)
 
 api = analytics.api
 migrated_db = analytics.migrated_db
@@ -124,6 +133,61 @@ def test_invalid_periods_are_422(api):
         response = _generate(api, headers, start, end)
         assert response.status_code == 422, response.text
         assert [d["field"] for d in response.json()["details"]] == ["body.period_end"]
+
+
+def _plans(user: int, status: str, days_ago: int, sessions: int, kcal: int) -> None:
+    """A training plan and a diet plan from `days_ago` for 56 days (archiving keeps end_date)."""
+    _sql(
+        "INSERT INTO training_plan (user_id, plan_name, goal, num_training_days,"
+        " experience_level, equipment, status, start_date, end_date)"
+        " VALUES (:u, 'P', 'strength', :n, 'beginner', 'gym', :st, :s, :s + 56)",
+        u=user,
+        n=sessions,
+        st=status,
+        s=day(days_ago),
+    )
+    _sql(
+        "INSERT INTO diet_plan (user_id, name, goal, meals_per_day, daily_cal_goal, protein_goal,"
+        " fat_goal, carbs_goal, status, start_date, end_date)"
+        " VALUES (:u, 'D', 'maintenance', 3, :k, 100, 60, 250, :st, :s, :s + 56)",
+        u=user,
+        k=kcal,
+        st=status,
+        s=day(days_ago),
+    )
+
+
+def test_each_day_of_a_report_uses_the_plan_in_force_that_day(api):
+    # algorithms.md 7: the plan in force on a day is the active or archived plan covering it
+    # with the latest start_date; plan A (3 a week, 2000 kcal) from day 20 was archived when
+    # plan B (4 a week, 2500 kcal) started on day 3, and A keeps its end date
+    headers = _login(api)
+    _plans(1, "archived", 20, sessions=3, kcal=2000)
+    _plans(1, "active", 3, sessions=4, kcal=2500)
+    _weigh_in(1, 13, 80.0)
+    _weigh_in(1, 11, 79.5)
+    for days_ago in (12, 9, 5, 1):
+        _workout(1, days_ago, [(10, 5, 60, True)])
+    for days_ago, kcal in ((10, 2000), (8, 2000), (7, 2300), (5, 2000), (1, 2500), (0, 2000)):
+        _kcal(1, days_ago, kcal)
+
+    past = _generate(api, headers, day(13), day(7)).json()
+    recent = _generate(api, headers, day(6), TODAY).json()
+
+    # days 13-7 all under A: 2 workouts / (3 x 7 / 7) = 66.7 %; on target days 10 and 8 of
+    # 7 (2300 is outside 1800-2200) = 28.6 %
+    assert (
+        past["training_sessions_planned"],
+        past["workout_compliance_pct"],
+        past["diet_compliance_pct"],
+    ) == (3, 66.7, 28.6)
+    # days 6-4 under A, days 3-0 under B: 2 workouts / (3 x 3 / 7 + 4 x 4 / 7 = 25 / 7) = 56.0 %;
+    # on target day 5 (2000, A) and day 1 (2500, B), not day 0 (2000 vs B's 2500): 2 / 7
+    assert (
+        recent["training_sessions_planned"],
+        recent["workout_compliance_pct"],
+        recent["diet_compliance_pct"],
+    ) == (4, 56.0, 28.6)
 
 
 # ---------------------------------------------------------------- export (S-04)
