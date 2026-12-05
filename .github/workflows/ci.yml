@@ -57,6 +57,9 @@ jobs:
       MONGO_PORT: 27017
       MONGO_USER: fitplan
       MONGO_PASSWORD: ci-password
+      # M1: the application role, checked by tests/db/test_app_role.py
+      POSTGRES_APP_USER: fitplan_app
+      POSTGRES_APP_PASSWORD: ci-app-password
 
     defaults:
       run:
@@ -79,6 +82,15 @@ jobs:
 
       - name: Format
         run: uv run ruff format --check .
+
+      # M1: the same script as the postgres image runs on a new volume; before the
+      # migrations, so the default privileges are what grants the tables they create
+      - name: Create the application role
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGPASSWORD: ci-password
+        run: bash ../database/postgres-init/01_app_role.sh
 
       # fails loudly if PostgreSQL is unreachable; the db tests would only skip
       - name: Migrate an empty database

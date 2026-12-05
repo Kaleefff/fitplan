@@ -23,7 +23,7 @@ cd fitplan
 cp .env.example .env
 ```
 
-Open `.env` and set your own passwords. Docker Compose reads only `.env`, never `.env.example`.
+Open `.env` and set your own passwords: the owner ones and the application role ones (`POSTGRES_APP_PASSWORD`, `MONGO_APP_PASSWORD`; see "Database roles" below). Docker Compose reads only `.env`, never `.env.example`.
 `.env` is in `.gitignore` and must never be committed. Check with `git check-ignore .env`; it should print `.env`.
 Set `JWT_SECRET` as well (the command is in the comment above it); without it, or with one shorter than 32 bytes, the backend does not start and its log names the variable.
 
@@ -80,6 +80,27 @@ Expected: `postgres` and `mongo` are `ok`. The Mailpit inbox (mails sent by the 
 | ------------------------- | -------------------------------------------------------------------------------- |
 | DBeaver (PostgreSQL)      | Host `localhost`, port `5432`, database `fitplan`, user and password from `.env` |
 | MongoDB Compass / mongosh | `mongodb://USER:PASSWORD@localhost:27017/?authSource=admin`                      |
+
+## Database roles
+
+Two logins per database (M1). The backend and the scheduler never log in as the owner:
+
+| Login | PostgreSQL | MongoDB | Used by |
+| --- | --- | --- | --- |
+| Owner (`POSTGRES_USER`, `MONGO_USER`) | superuser, owns the schema | root | Alembic, the seed loaders (`seed`, `demo_seed`, `load_seed`), `deletion_audit`, `query_review`, pytest, psql and DBeaver; in prod the `migrate` and `backup` services |
+| Application (`POSTGRES_APP_USER`, `MONGO_APP_USER`, default `fitplan_app`) | `SELECT`, `INSERT`, `UPDATE`, `DELETE` on the tables, `USAGE` on the sequences; cannot create, alter, drop or truncate | `readWrite` on `fitplan` only (stored in `admin`) | the `backend` and `scheduler` containers |
+
+Use another name and password for the application role than for the owner. A new volume gets the application role from `database/postgres-init/01_app_role.sh` and `database/mongo-init/02_app_user.js`; tables the migrations create later get its grants through `ALTER DEFAULT PRIVILEGES`. Nothing the backend or the scheduler runs needs more than that: a tool that changes the schema or reloads data runs from the host with the owner, never by widening the application role.
+
+One-time switch (M1), for volumes created before the roles. Add the four `*_APP_*` lines of `.env.example` to `.env` with your own passwords (until then `docker compose` stops with a message naming the variable), then:
+
+```bash
+docker compose up -d                  # recreates postgres and mongo with the new variables
+scripts/db_app_roles.sh               # creates the role and the user; safe to run again
+docker compose up -d --force-recreate backend scheduler
+```
+
+`scripts/db_app_roles.sh` runs the same init scripts in the running containers. Each run sets the passwords from `.env` again and changes nothing else, so it is also how a changed application password is applied. Check it with `docker exec fitplan-postgres psql -U fitplan -d fitplan -c "\du"`: `fitplan_app` has no attributes, the owner is `Superuser`. The production-like stack needs nothing by hand: `scripts/prod.sh up` runs the script itself.
 
 ## Daily use
 
@@ -146,9 +167,9 @@ fitplan-secrets/
     └── privkey.pem    private key
 ```
 
-Another place works too: `export FITPLAN_ENV_FILE=/path/to/prod.env`; `tls/` is always next to that file. Create `prod.env` from `.env.example` and set at least `POSTGRES_PASSWORD`, `MONGO_PASSWORD` and `JWT_SECRET` (for each: `python -c "import secrets; print(secrets.token_urlsafe(48))"`) and `GEMINI_API_KEY`. The Z-01 variables (`SITE_HOST`, `HTTPS_PORT`, `BACKUP_DIR`, `BACKUP_INTERVAL_HOURS`, `BACKUP_KEEP`) are described at the end of `.env.example`. The host and port lines of `.env.example` (`POSTGRES_HOST=localhost` and so on) may stay: compose sets the container addresses itself.
+Another place works too: `export FITPLAN_ENV_FILE=/path/to/prod.env`; `tls/` is always next to that file. Create `prod.env` from `.env.example` and set at least `POSTGRES_PASSWORD`, `MONGO_PASSWORD`, `POSTGRES_APP_PASSWORD`, `MONGO_APP_PASSWORD` and `JWT_SECRET` (for each: `python -c "import secrets; print(secrets.token_urlsafe(48))"`) and `GEMINI_API_KEY`. The Z-01 variables (`SITE_HOST`, `HTTPS_PORT`, `BACKUP_DIR`, `BACKUP_INTERVAL_HOURS`, `BACKUP_KEEP`) are described at the end of `.env.example`. The host and port lines of `.env.example` (`POSTGRES_HOST=localhost` and so on) may stay: compose sets the container addresses itself.
 
-`scripts/prod.sh up` runs `scripts/check_prod_env.sh` first. It stops with a message when the file is missing or inside the repository, `tls/` is incomplete, a database name, user or password is empty, a password is the placeholder `X`, or `JWT_SECRET` is shorter than 32 bytes; an empty `GEMINI_API_KEY` is only a warning (photo analysis then answers 503). It never prints a value. Keep a copy of the secrets folder somewhere safe: the backups do not contain it.
+`scripts/prod.sh up` runs `scripts/check_prod_env.sh` first. It stops with a message when the file is missing or inside the repository, `tls/` is incomplete, a database name, user or password is empty, a password is the placeholder `X`, an application role has the owner's name or password ("Database roles" above), or `JWT_SECRET` is shorter than 32 bytes; an empty `GEMINI_API_KEY` is only a warning (photo analysis then answers 503). It never prints a value. Keep a copy of the secrets folder somewhere safe: the backups do not contain it.
 
 ### Certificate
 
@@ -162,7 +183,7 @@ It writes a self-signed certificate (825 days, valid for `localhost`, `127.0.0.1
 
 | Command                                   | What it does                                                                         |
 | ----------------------------------------- | ------------------------------------------------------------------------------------ |
-| `scripts/prod.sh up`                      | Check the env file, build and start the stack                                        |
+| `scripts/prod.sh up`                      | Check the env file, start the databases, apply the application roles, build and start the stack |
 | `scripts/prod.sh ps`                      | Status; all services `healthy`, `migrate` `Exited (0)`, the scheduler without health |
 | `scripts/prod.sh logs [-f] [service]`     | Logs, e.g. `logs -f proxy`                                                           |
 | `scripts/prod.sh down`                    | Remove the containers; data is kept in the `fitplan-prod_*` volumes                  |
@@ -193,7 +214,7 @@ scripts/prod.sh backup
 scripts/prod.sh restore-test        # or: restore-test fitplan_<stamp>.dump, or a path to a dump
 ```
 
-It restores the dump into a throwaway `postgres:17` container (no network, no volume, removed afterwards) with `pg_restore --exit-on-error`, then compares it with the live database: the same `alembic_version`, the same tables, and the exact row count of every table; it also unpacks the photo archive and compares the file count with the live photos. It prints a table of the checks and ends with `restore test: PASS` (exit 0) or `FAIL` (exit 1). It compares with live data, so run it right after a backup while nobody changes data. It never writes to the live stack.
+It restores the dump into a throwaway `postgres:17` container (no network, no volume, removed afterwards) with `pg_restore --exit-on-error --no-privileges` (the throwaway server has no application role to grant to), then compares it with the live database: the same `alembic_version`, the same tables, and the exact row count of every table; it also unpacks the photo archive and compares the file count with the live photos. It prints a table of the checks and ends with `restore test: PASS` (exit 0) or `FAIL` (exit 1). It compares with live data, so run it right after a backup while nobody changes data. It never writes to the live stack.
 
 ### Restoring production from a backup
 
@@ -211,7 +232,7 @@ scripts/prod.sh compose run --rm --no-deps -T --entrypoint sh backend \
 scripts/prod.sh up
 ```
 
-`scripts/prod.sh up` runs the migrations again, which brings an older backup up to the current schema. Photos uploaded after the backup stay in the volume; the cleanup job removes the ones no row references. Then `scripts/prod.sh restore-test fitplan_<stamp>.dump` should pass.
+`scripts/prod.sh up` runs the migrations again, which brings an older backup up to the current schema, and applies the application roles again. Photos uploaded after the backup stay in the volume; the cleanup job removes the ones no row references. Then `scripts/prod.sh restore-test fitplan_<stamp>.dump` should pass.
 
 ## Git workflow
 
