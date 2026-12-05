@@ -79,7 +79,7 @@ def _scaled(food: FoodInfo, grams: float) -> Macros:
 def score(nutrition: Macros, ideal: Macros) -> float:
     """Step 4: Σ ((c_j - ideal_j) / ideal_j)² over protein, fat and carbs.
 
-    A macro with nothing left (ideal ≤ 0) is left out (questions.md, B-22).
+    A macro with nothing left (ideal ≤ 0) is left out (algorithms.md 10).
     """
     total = 0.0
     for value, target in zip(nutrition[1:], ideal[1:], strict=True):
@@ -160,7 +160,7 @@ def suggest_meals(
 
     limit = remaining_kcal * SUGGESTION_KCAL_MARGIN
     kept = [c for c in candidates if c.nutrition[0] <= limit]
-    # ties: planned meals first, then by id (questions.md, B-22)
+    # ties: planned meals first, then by id (algorithms.md 10)
     kept.sort(
         key=lambda c: (
             score(c.nutrition, ideal),

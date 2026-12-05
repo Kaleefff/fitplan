@@ -103,7 +103,7 @@ class PushItem:
     delete, or when it did not parse); `invalid` is the parse error of `data`, reported
     as outcome (g); `malformed` is an error of the item's shape (data with a delete, no
     data otherwise, another `data.client_uuid`), reported before any lookup
-    (questions.md [B-27] item-shape). Error fields are relative to the item."""
+    (api-rules.md "Sync"). Error fields are relative to the item."""
 
     entity: str
     client_uuid: uuid.UUID
@@ -318,7 +318,7 @@ class SyncService:
         # (c) workout and nutrition logs: a create of a known client_uuid, other data
         if live is not None and item.base_updated_at is None:
             return self._conflict(item, live)
-        if item.base_updated_at is not None:  # questions.md [B-27] append-only-edit
+        if item.base_updated_at is not None:  # append_only (api-rules.md "Sync")
             error = item_error(
                 "base_updated_at",
                 "append_only",
@@ -385,14 +385,13 @@ class SyncService:
                 return self._conflict(item, live)
             if item.base_updated_at != row.updated_at:  # (e)
                 return self._conflict(item, live)
-        # an edit of an unknown client_uuid is a create (questions.md [B-27]
-        # edit-unknown-uuid)
+        # an edit of an unknown client_uuid is a create (api-rules.md "Sync")
         if item.invalid is not None:  # (g)
             return PushResult(item.client_uuid, PushStatus.REJECTED, error=item.invalid)
         if not isinstance(item.data, MetricsIn):
             raise RuntimeError("a body-metrics item without metrics data")
-        # (f) one live row per day; also for an edit that moves the row (questions.md
-        # [B-27] edit-day-taken)
+        # (f) one live row per day; also for an edit that moves the row (api-rules.md
+        # "Sync")
         day = await stores.body_metrics.live_on(user_id, item.data.measured_on)
         if day is not None and (live is None or day.id != live.id):
             return self._conflict(item, day)

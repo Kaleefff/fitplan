@@ -1,5 +1,5 @@
-"""Accept start_date range of both plan kinds (4.8; questions.md [B-11, B-12]
-accept-start-date): outside it 422 at body.start_date, before any store is touched."""
+"""Accept start_date range of both plan kinds (algorithms.md 4.8): outside it 422 at
+body.start_date, before any store is touched."""
 
 import asyncio
 from datetime import UTC, date, datetime

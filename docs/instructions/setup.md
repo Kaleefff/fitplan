@@ -104,6 +104,8 @@ docker compose up -d --force-recreate backend scheduler
 
 `scripts/db_app_roles.sh` runs the same init scripts in the running containers. Each run sets the passwords from `.env` again and changes nothing else, so it is also how a changed application password is applied. Check it with `docker exec fitplan-postgres psql -U fitplan -d fitplan -c "\du"`: `fitplan_app` has no attributes, the owner is `Superuser`. The production-like stack needs nothing by hand: `scripts/prod.sh up` runs the script itself.
 
+The four `*_APP_*` variables are required on purpose: a fallback to the owner would keep the backend a superuser without anyone noticing. The MongoDB init scripts name the database `fitplan` directly, as `MONGO_DB` does by default; a deployment with another `MONGO_DB` changes both scripts too. `01_app_role.sh` sets the password with `ALTER ROLE … PASSWORD`; PostgreSQL logs no statement that succeeds, and the statement only fails on a broken role name, in which case the default `log_min_error_statement` would log it with the password. That risk is accepted; the alternative would be to send a SCRAM hash computed by the script.
+
 ## Daily use
 
 | Command                                          | What it does                                                           |
@@ -149,7 +151,8 @@ What changes compared with dev:
 - The proxy allows TLS 1.2 and 1.3 only, sends HSTS once on every response, limits bodies to 10 MB (the backend still enforces 1 MiB and 9 MiB on the photo upload), and is the hard rate limit of the auth routes (`api-rules.md`): register, login, forgot password, password reset and `POST /users/me/{email,password,delete}`, 30 per minute per client IP with a burst of 10, then 429 `rate_limited` with `Retry-After: 60`. The app's own limit (10 per 60 s) normally answers first.
 - The backend trusts `X-Forwarded-For` only from the proxy's fixed address (`FORWARDED_ALLOW_IPS`), so the rate limits see the client's IP. On Docker Desktop (Windows, macOS) every client on the host or the LAN reaches the proxy from Docker's gateway, so all of them share one IP in both limits; on a Linux host the real client IPs come through.
 - A one-shot `migrate` service applies the migrations and loads the reference data before the backend and the scheduler start, so a clean instance comes up complete.
-- Mailpit is an internal SMTP sink only; password reset mail is not delivered anywhere (`questions.md` [Z-01] smtp-prod).
+- Mailpit is an internal SMTP sink only; password reset mail is not delivered anywhere. That is accepted for the thesis demo. Mailpit keeps each reset mail (full email, first name, the reset link) until its container is recreated or 500 newer messages push it out; deleting the account does not remove it, and the link dies with the account. A real relay is set by changing `SMTP_HOST`/`SMTP_PORT` of the backend in `docker-compose.prod.yml` (a value in `prod.env` does not apply: the compose `environment` that points at `mailpit` wins over `env_file`); a relay that needs a login or STARTTLS also needs SMTP settings the backend does not have yet.
+- Logs: every service logs to json-file, 10 MB × 5 files, so the access logs that hold client IP addresses are bounded by size (about 50 MB per service), not by days. That is enough for the demo; a limit in days would need a log shipper and is out of scope.
 - A `backup` service writes a database dump and a photo archive every day.
 
 ### Prerequisites
@@ -194,7 +197,7 @@ It writes a self-signed certificate (825 days, valid for `localhost`, `127.0.0.1
 | `scripts/prod.sh restore-test [dump]`     | Restore a backup into a throwaway database and compare it with the live data         |
 | `scripts/prod.sh compose <args>`          | Any other `docker compose` command on this stack                                     |
 
-Check it: `curl -sk https://localhost/api/v1/health` answers with `postgres` and `mongo` `ok`, and `curl http://localhost:8000/api/v1/health` cannot connect (while the dev stack is stopped). The demo users load with `scripts/prod.sh compose run --rm migrate python -m app.db.demo_seed`. The API documentation stays at `/api/v1/docs` (`questions.md` [Z-01] api-docs-prod).
+Check it: `curl -sk https://localhost/api/v1/health` answers with `postgres` and `mongo` `ok`, and `curl http://localhost:8000/api/v1/health` cannot connect (while the dev stack is stopped). The demo users load with `scripts/prod.sh compose run --rm migrate python -m app.db.demo_seed`. The API documentation stays at `/api/v1/docs` and `/api/v1/openapi.json` for the thesis demo; blocking them is one nginx `location` in `deploy/nginx/default.conf`.
 
 The phone reaches the stack at `https://<LAN IP>/api/v1`: set `EXPO_PUBLIC_API_URL=https://192.168.1.50/api/v1` in `mobile/.env` (the IP must be in the certificate, see above).
 
@@ -235,6 +238,8 @@ scripts/prod.sh up
 ```
 
 `scripts/prod.sh up` runs the migrations again, which brings an older backup up to the current schema, and applies the application roles again. Photos uploaded after the backup stay in the volume; the cleanup job removes the ones no row references. Then `scripts/prod.sh restore-test fitplan_<stamp>.dump` should pass.
+
+A restore brings back every account deleted after the backup's stamp, since nothing records deletions to replay them: delete those accounts again. A deleted user stays in the backups for up to 7 days (`BACKUP_KEEP=7`, one backup every 24 h).
 
 ## Git workflow
 

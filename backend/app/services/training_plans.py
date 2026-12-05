@@ -344,7 +344,7 @@ def missing_fields(names: Sequence[str], message: str) -> AppError:
 
 def plan_start(start: date | None, timezone: str, now: datetime) -> date:
     """4.8: the given start or today in the user's time zone; a given start outside the
-    accepted range is 422 (questions.md [B-11, B-12] accept-start-date)."""
+    accepted range is 422."""
     today = now.astimezone(ZoneInfo(timezone)).date()
     if start is None:
         return today

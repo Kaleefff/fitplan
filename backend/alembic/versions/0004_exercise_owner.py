@@ -8,7 +8,7 @@ exercise.user_id is NULL for a library exercise (seeded) and the owner's id for 
 custom one (FK to app_user, ON DELETE CASCADE). UNIQUE (name) becomes two partial
 unique indexes: library names stay unique exactly as before; custom names are unique
 per user, case-insensitively, and may repeat a library name or another user's custom
-name (questions.md [DB-16] custom-exercise-name). The custom-name index also serves
+name (api-rules.md "Custom exercises"). The custom-name index also serves
 `WHERE user_id = ?`, including the cascade from app_user, so user_id has no index of
 its own. The one-primary-group index on exercise_muscle_group covers custom exercises
 unchanged.

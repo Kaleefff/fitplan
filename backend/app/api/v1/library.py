@@ -60,7 +60,8 @@ Custom = Annotated[CustomExerciseService, Depends(get_custom_exercise_service)]
 OwnFoods = Annotated[CustomFoodService, Depends(get_custom_food_service)]
 GroupId = Annotated[int, Field(ge=1, le=INT_MAX)]
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100), NoNul]
-# TODO(questions.md [B-29] custom-exercise-text): optional, stored as ""
+# custom exercises: description and instruction optional, stored as ""
+# (api-rules.md "Custom exercises")
 Text = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000), NoNul]
 SearchText = Annotated[str, NoNul]
 MAX_SECONDARY_GROUPS = 9  # every seeded group but the primary
@@ -235,7 +236,7 @@ class CustomExerciseBody(BaseModel):
     """A custom exercise has exactly one primary muscle group (api-rules.md)."""
 
     name: Name
-    # TODO(questions.md [B-29] custom-exercise-level): required, as for library exercises
+    # required, as for library exercises (api-rules.md "Custom exercises")
     difficulty_level: DifficultyLevel
     equipment: Equipment
     is_compound: bool = False

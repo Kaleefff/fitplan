@@ -2,7 +2,7 @@
 
 DB-13's change feed and lookup are tested in test_sync_store.py; these tests check the
 two routes: every push outcome (a)-(g) of api-rules.md "Sync" per entity where it applies,
-the questions.md [B-27] defaults, replays that change no row, item-relative errors that
+the cases (a)-(g) leave open, replays that change no row, item-relative errors that
 never undo another item, synced workouts that update records but never adapt the plan,
 pull paging and cursors, the request envelope, and S-02 (tasks.md). Uses the fixtures of
 the diet plan tests (the whole seed); skipped without PostgreSQL.
@@ -411,8 +411,8 @@ def test_a_body_metrics_edit_needs_the_rows_current_updated_at(api):
 
 
 def test_one_live_measurement_per_day_and_sync_never_rewrites_its_client_uuid(api):
-    """(f) a create on a taken day, and an edit that moves a row to one (questions.md
-    [B-27] edit-day-taken), are conflicts with that day's row; the online POST still
+    """(f) a create on a taken day, and an edit that moves a row to one, are
+    conflicts with that day's row; the online POST still
     replaces the day's row."""
     headers = _login(api)
     today, yesterday = _uuid(), _uuid()
@@ -445,7 +445,7 @@ def test_one_live_measurement_per_day_and_sync_never_rewrites_its_client_uuid(ap
 
 
 def test_a_body_metrics_edit_of_an_unknown_client_uuid_is_a_create(api):
-    """questions.md [B-27] edit-unknown-uuid: the measurement is kept."""
+    """An edit of an unknown client_uuid is a create: the measurement is kept."""
     headers = _login(api)
     b = _uuid()
 
@@ -456,7 +456,7 @@ def test_a_body_metrics_edit_of_an_unknown_client_uuid_is_a_create(api):
 
 
 def test_workout_and_nutrition_log_edits_are_rejected_as_append_only(api):
-    """questions.md [B-27] append-only-edit; an identical edit is still unchanged (b)."""
+    """A log edit is rejected as append_only; an identical edit is still unchanged (b)."""
     headers = _login(api)
     uuids, created = _three(api, headers)
     before = _snapshot()
@@ -525,7 +525,7 @@ def test_invalid_data_is_rejected_with_item_relative_fields_and_later_items_stil
 
 
 def test_an_item_of_the_wrong_shape_is_rejected_before_anything_else(api):
-    """questions.md [B-27] item-shape: a delete with data, a create without data, and a
+    """Push item shape: a delete with data, a create without data, and a
     data.client_uuid other than the item's."""
     headers = _login(api)
     uuids, created = _three(api, headers)
@@ -791,7 +791,7 @@ def test_s02_a_measurement_created_and_deleted_offline_leaves_no_live_row(api):
 
 
 def test_a_create_and_a_delete_in_one_push_leave_the_row_live(api):
-    """questions.md [B-27, M-20] create-delete-one-push: the delete cannot carry the
+    """A create and a delete in one push (api-rules.md "Sync"): the delete cannot carry the
     row's updated_at, so (e) makes it a conflict; M-20 compacts such a pair away."""
     headers = _login(api)
     b = _uuid()

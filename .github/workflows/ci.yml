@@ -106,7 +106,7 @@ jobs:
             exit 1
           fi
 
-      # T-01: coverage is reported, no minimum (questions.md [T-01] coverage-threshold)
+      # T-01: coverage is reported, no minimum (decisions.md D32)
       - name: Tests
         # sys.monitoring tracer (Python 3.12+); the default tracer pushed the 3 s p95
         # plan-generation test (NFR-PERF) over its limit
@@ -245,7 +245,7 @@ jobs:
   # T-01, NFR-SEC: known vulnerabilities in the locked dependencies; no services, no needs.
   # Every audit step runs even after an earlier one fails, so one run lists all findings.
   # An ignored finding is an --ignore-vuln <ID> on its line, with a comment giving the reason
-  # and the date (questions.md [T-01]). None today.
+  # and the date. None today.
   dependency-audit:
     name: Dependency audit
     runs-on: ubuntu-latest

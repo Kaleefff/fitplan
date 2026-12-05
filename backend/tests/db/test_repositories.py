@@ -1,4 +1,4 @@
-"""Account and profile repositories on a real PostgreSQL (questions.md, B-03).
+"""Account and profile repositories on a real PostgreSQL (B-03).
 
 A throwaway database (fitplan_repo_test) is migrated once per module and emptied
 between tests; skipped when PostgreSQL is not reachable, like test_migrations.

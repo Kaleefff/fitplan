@@ -16,7 +16,7 @@ def plan_day(plan: DietPlanView, day: date) -> int:
 
 
 def _meal_name(meal: MealView) -> str:
-    """ "Lunch: Chicken breast, Rice" (questions.md, B-22)."""
+    """ "Lunch: Chicken breast, Rice" (algorithms.md 10)."""
     foods = ", ".join(item.name for item in meal.items)
     return f"{meal.meal_type.capitalize()}: {foods}"
 
