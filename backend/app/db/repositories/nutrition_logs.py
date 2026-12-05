@@ -36,12 +36,11 @@ from app.db.models import (
     NutritionLogFoodItem,
 )
 from app.db.repositories.library import food_visible_to
-from app.domain.constants import MealType
+from app.domain.constants import ONE_OFF_ITEMS_MAX, MealType
 from app.domain.rounding import round_half_up
 
 CLIENT_UUID_CONSTRAINT = "nutrition_log_user_id_client_uuid_key"
 MAX_LOG_TOTAL = Decimal("9999.99")  # nutrition_log.actual_* are NUMERIC(6, 2)
-MAX_CUSTOM_ITEMS = 20  # one-off items per log (algorithms.md 0)
 PATCH_FIELDS = frozenset(
     {"log_date", "meal_type", "planned_meal_id", "hunger_level_before", "hunger_level_after"}
 )
@@ -592,7 +591,7 @@ class SqlNutritionLogStore:
 def _custom_priced(items: Sequence[CustomItemIn]) -> tuple[list[CustomItemIn], Macros]:
     """The one-off items rounded as stored (values half up to 2 places, grams to 0.1)
     and their sum; raises for more than 20 or for grams that round to 0.0."""
-    if len(items) > MAX_CUSTOM_ITEMS:
+    if len(items) > ONE_OFF_ITEMS_MAX:
         raise TooManyCustomItemsError
     rounded: list[CustomItemIn] = []
     totals = ZERO

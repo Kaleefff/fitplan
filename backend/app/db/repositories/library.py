@@ -35,7 +35,6 @@ from app.db.enums import (
     DietType,
     DifficultyLevel,
     EquipmentType,
-    InjurySeverity,
     MealType,
 )
 from app.db.models import (
@@ -51,8 +50,7 @@ from app.db.models import (
     UserAllergen,
     UserExcludedFood,
 )
-
-SEVERE_INJURY = (InjurySeverity.MODERATE, InjurySeverity.SEVERE)
+from app.domain.constants import SEVERE_INJURY
 
 
 @dataclass(frozen=True)

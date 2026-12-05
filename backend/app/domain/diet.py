@@ -5,7 +5,6 @@ allergens and excluded foods, and the daily targets of section 2; it stores the
 returned draft and turns `InsufficientFoodsError` into 422 `insufficient_foods`.
 """
 
-import math
 from dataclasses import dataclass, field
 from decimal import Decimal
 
@@ -28,7 +27,7 @@ from app.domain.constants import (
     Goal,
     MealType,
 )
-from app.domain.rounding import round_half_up
+from app.domain.rounding import round_half_up, round_half_up_to_step
 from app.domain.training import goal_label
 
 Macros = tuple[float, float, float, float]  # kcal, protein g, fat g, carbs g
@@ -127,7 +126,7 @@ def fit_grams(foods: list[FoodInfo], target: np.ndarray) -> tuple[list[float], n
     grams = []
     for food, value in zip(foods, solution * 100, strict=True):
         step = food.portion_step_g
-        rounded = math.floor(value / step + 0.5) * step  # half up to the step
+        rounded = round_half_up_to_step(value, step)
         grams.append(float(min(max(rounded, food.min_portion_g), food.max_portion_g)))
     return grams, per_100g @ (np.array(grams) / 100)
 

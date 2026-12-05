@@ -6,7 +6,6 @@ and excluded foods, and what is left of today's targets. For an own plan (`sourc
 custom, 13.2) it also loads the foods of today's planned meals, own foods included.
 """
 
-import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
@@ -20,6 +19,7 @@ from app.domain.constants import (
     MealType,
 )
 from app.domain.diet import FoodInfo, Macros, food_is_eligible
+from app.domain.rounding import round_half_up_to_step
 
 
 class SuggestionStatus(StrEnum):
@@ -67,7 +67,7 @@ def food_grams(food: FoodInfo, ideal_kcal: float) -> float:
     grams = ideal_kcal / kcal_per_g if kcal_per_g > 0 else food.max_portion_g
     grams = min(max(grams, food.min_portion_g), food.max_portion_g)
     step = food.portion_step_g
-    rounded = math.floor(grams / step + 0.5) * step
+    rounded = round_half_up_to_step(grams, step)
     return float(min(max(rounded, food.min_portion_g), food.max_portion_g))
 
 

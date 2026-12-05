@@ -19,6 +19,9 @@ from anyio import to_thread
 from app.core.errors import AppError, ErrorCode
 from app.domain.constants import (
     BELOW_RECOMMENDED_MINIMUM,
+    KCAL_PER_G_CARBS,
+    KCAL_PER_G_FAT,
+    KCAL_PER_G_PROTEIN,
     MEAL_SLOTS,
     MEALS_PER_DAY_MAX,
     PLAN_DURATION_DAYS,
@@ -273,7 +276,11 @@ def _partial_macros(macros: Macros) -> AppError | None:
 
 
 def _mismatch(kcal: int, macros: Macros) -> AppError:
-    from_macros = 4 * macros.protein_goal + 4 * macros.carbs_goal + 9 * macros.fat_goal
+    from_macros = (
+        KCAL_PER_G_PROTEIN * macros.protein_goal
+        + KCAL_PER_G_CARBS * macros.carbs_goal
+        + KCAL_PER_G_FAT * macros.fat_goal
+    )
     message = f"4P + 4C + 9F = {from_macros} kcal is more than max(10 %, 50 kcal) from {kcal} kcal"
     return AppError(
         422,
