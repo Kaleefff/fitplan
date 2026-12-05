@@ -75,10 +75,13 @@ class InMemoryProfileReader:
 class InMemoryUserRepository:
     def __init__(self) -> None:
         self.rows: dict[int, UserRecord] = {}
+        # every INSERT (add) and email UPDATE (set_email) tried, rejected ones included
+        self.email_writes: list[tuple[str, str]] = []
 
     async def add(
         self, *, email: str, password_hash: str | None, name: str, surname: str
     ) -> UserRecord:
+        self.email_writes.append(("add", email))
         if any(row.email.lower() == email.lower() for row in self.rows.values()):
             raise EmailTakenError
         record = UserRecord(
@@ -106,6 +109,7 @@ class InMemoryUserRepository:
         return self.rows[user_id]
 
     async def set_email(self, user_id: int, email: str) -> None:
+        self.email_writes.append(("set_email", email))
         if any(
             row.email.lower() == email.lower() and row.id != user_id for row in self.rows.values()
         ):

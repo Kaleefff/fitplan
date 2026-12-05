@@ -78,6 +78,39 @@ def test_duplicate_email_is_409_on_the_email_field(api):
     assert body["details"][0]["field"] == "body.email"
 
 
+TAKEN_EMAIL = {
+    "code": "conflict",
+    "message": "Email is already registered",
+    "details": [{"field": "body.email", "code": "taken", "message": "Email is already registered"}],
+}
+
+
+def test_a_taken_email_is_answered_without_an_insert(api, repos):
+    """H2: the lookup answers first, so PostgreSQL never logs the email in a unique
+    violation DETAIL; the answer is the one the unique index gave before."""
+    _register(api)
+    response = _register(api, email="ANN@example.com")
+
+    assert response.status_code == 409
+    assert {k: response.json()[k] for k in TAKEN_EMAIL} == TAKEN_EMAIL
+    assert repos.users.email_writes == [("add", "ann@example.com")]  # the first one only
+
+
+def test_an_email_taken_after_the_lookup_still_answers_409(api, repos, monkeypatch):
+    """The race fallback: the INSERT's unique violation gives the same answer."""
+    _register(api)
+
+    async def nobody(email):
+        return None
+
+    monkeypatch.setattr(repos.users, "get_by_email", nobody)
+    response = _register(api)
+
+    assert response.status_code == 409
+    assert {k: response.json()[k] for k in TAKEN_EMAIL} == TAKEN_EMAIL
+    assert repos.users.email_writes == [("add", "ann@example.com")] * 2
+
+
 @pytest.mark.parametrize(
     ("overrides", "field"),
     [

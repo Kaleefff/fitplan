@@ -3,6 +3,10 @@ services:
     image: postgres:17
     container_name: fitplan-postgres
     restart: unless-stopped
+    # H2: terse leaves DETAIL, HINT and CONTEXT out of the server log, so a unique
+    # violation does not log the row's values ("Key (email)=(...) already exists").
+    # docker-compose.prod.yml inherits this command.
+    command: ["postgres", "-c", "log_error_verbosity=terse"]
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
