@@ -46,7 +46,7 @@ from app.services.analytics import AnalyticsService
 from app.services.repositories import sql_repositories
 from tests.clock import today as real_today
 from tests.conftest import FakeHealthChecker, make_settings
-from tests.db.conftest import delete_users
+from tests.db.conftest import PROBE_CONNECT_ARGS, delete_users
 from tests.db.test_migrations import run_alembic
 
 TEST_DB = "fitplan_demo_seed_test"
@@ -133,7 +133,11 @@ def anyio_backend() -> str:
 
 @pytest.fixture(scope="module")
 def engine() -> Iterator[Engine]:
-    admin = create_engine(database_url().set(database="postgres"), isolation_level="AUTOCOMMIT")
+    admin = create_engine(
+        database_url().set(database="postgres"),
+        isolation_level="AUTOCOMMIT",
+        connect_args=PROBE_CONNECT_ARGS,
+    )
     try:
         with admin.connect():
             pass

@@ -557,7 +557,7 @@ class TrainingPlanService:
         session_name: str | None = None,
     ) -> SessionView:
         """api-rules.md "Plans" and "Own plans": move and/or rename a session. A weekday
-        already used in the plan is 409, and so is an archived plan (questions.md, B-14);
+        already used in the plan is 409, and so is an archived plan;
         a move recomputes `session_order` in weekday order (13.3)."""
         async with self._unit_of_work() as store:
             await store.lock_user(user_id)

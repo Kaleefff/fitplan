@@ -205,7 +205,7 @@ def _compose(
     """The item lists to try for one meal: index (d - 1 + 2i + offset) mod n per role.
 
     Lunch and dinner: the protein slot also offers dishes (stage 1); a dish takes the
-    carb's place. Snack: with and without the optional fat (questions.md, B-12).
+    carb's place. Snack: with and without the optional fat (algorithms.md 5.3).
     """
     index = day - 1 + 2 * slot + offset
     items: list[FoodInfo] = []

@@ -17,8 +17,8 @@ from sqlalchemy.exc import OperationalError, ProgrammingError
 
 from app.core.config import REPO_ROOT
 from app.db.session import database_url
+from tests.db.conftest import PROBE_CONNECT_ARGS
 
-CONNECT_ARGS = {"connect_timeout": 2}
 INSUFFICIENT_PRIVILEGE = "42501"
 
 
@@ -33,7 +33,7 @@ class AppRoleSettings(BaseSettings):
 
 @pytest.fixture(scope="module")
 def app_db() -> Iterator[Connection]:
-    owner = create_engine(database_url(), connect_args=CONNECT_ARGS)
+    owner = create_engine(database_url(), connect_args=PROBE_CONNECT_ARGS)
     try:
         with owner.connect():
             pass
@@ -49,7 +49,7 @@ def app_db() -> Iterator[Connection]:
     url = database_url().set(
         username=role.postgres_app_user, password=role.postgres_app_password.get_secret_value()
     )
-    engine = create_engine(url, connect_args=CONNECT_ARGS)
+    engine = create_engine(url, connect_args=PROBE_CONNECT_ARGS)
     try:
         with engine.connect() as connection:
             yield connection

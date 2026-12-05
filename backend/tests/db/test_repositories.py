@@ -22,7 +22,7 @@ from app.db.session import database_url
 from app.domain.constants import Goal, Sex
 from app.services.tokens import InvalidRefreshTokenError, TokenService
 from tests.conftest import make_settings
-from tests.db.conftest import delete_users_async
+from tests.db.conftest import PROBE_CONNECT_ARGS, delete_users_async
 from tests.db.test_migrations import run_alembic
 
 TEST_DB = "fitplan_repo_test"
@@ -38,7 +38,11 @@ def anyio_backend() -> str:
 
 @pytest.fixture(scope="module")
 def migrated_db() -> Iterator[None]:
-    admin = create_engine(database_url().set(database="postgres"), isolation_level="AUTOCOMMIT")
+    admin = create_engine(
+        database_url().set(database="postgres"),
+        isolation_level="AUTOCOMMIT",
+        connect_args=PROBE_CONNECT_ARGS,
+    )
     try:
         with admin.connect():
             pass
