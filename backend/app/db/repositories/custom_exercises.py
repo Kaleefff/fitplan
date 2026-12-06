@@ -34,7 +34,7 @@ EXERCISE_REFERENCES = (
     "personal_record_exercise_id_fkey",
 )
 CUSTOM_NAME_INDEX = "ux_exercise_custom_name"
-# TODO(questions.md [B-29] custom-exercise-limit): proposed default, 200 per user.
+# per user (api-rules.md "Custom exercises")
 CUSTOM_EXERCISE_LIMIT = 200
 # Columns an update may change; never `id` or `user_id`.
 UPDATABLE = frozenset(
@@ -52,17 +52,16 @@ UPDATABLE = frozenset(
 
 class WriteError(StrEnum):
     # no custom exercise of this owner: missing, another user's, or a library exercise
-    # TODO(questions.md [B-29] custom-exercise-library-write): a library exercise answers
-    # like a missing row (proposed 404).
+    # a library exercise answers like a missing row: 404 (api-rules.md "Custom exercises")
     NOT_FOUND = "not_found"
-    # TODO(questions.md [DB-16] custom-exercise-name): unique per user on lower(name); a
-    # library exercise's name is allowed (ux_exercise_custom_name).
+    # unique per user on lower(name); a library exercise's name is allowed
+    # (ux_exercise_custom_name; api-rules.md "Custom exercises")
     NAME_TAKEN = "name_taken"
     LIMIT_REACHED = "limit_reached"
     # unknown group id, a group listed twice, or the primary group among the secondary ones
     INVALID_MUSCLE_GROUPS = "invalid_muscle_groups"
-    # TODO(questions.md [B-29] custom-exercise-delete): still referenced (proposed 409);
-    # an unused exercise is deleted for real.
+    # still referenced: 409; an unused exercise is deleted for real
+    # (api-rules.md "Custom exercises")
     IN_USE = "in_use"
 
 
@@ -75,13 +74,13 @@ class MuscleGroupsIn:
 @dataclass(frozen=True)
 class CustomExerciseIn:
     name: str
-    # TODO(questions.md [B-29] custom-exercise-level): required, as for library exercises.
+    # required, as for library exercises (api-rules.md "Custom exercises")
     difficulty_level: DifficultyLevel
     equipment: EquipmentType
     is_compound: bool
     is_bodyweight: bool
     muscle_groups: MuscleGroupsIn
-    # TODO(questions.md [B-29] custom-exercise-text): optional, stored as "".
+    # optional, stored as "" (api-rules.md "Custom exercises")
     description: str = ""
     instruction: str = ""
 

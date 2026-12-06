@@ -21,6 +21,7 @@ from pydantic_core import PydanticCustomError
 
 from app.api.deps import (
     CurrentUser,
+    NoNul,
     get_current_user,
     get_custom_exercise_service,
     get_custom_food_service,
@@ -58,9 +59,11 @@ NOT_FOUND = {"model": Error, "description": "Not found"}
 Custom = Annotated[CustomExerciseService, Depends(get_custom_exercise_service)]
 OwnFoods = Annotated[CustomFoodService, Depends(get_custom_food_service)]
 GroupId = Annotated[int, Field(ge=1, le=INT_MAX)]
-Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
-# TODO(questions.md [B-29] custom-exercise-text): optional, stored as ""
-Text = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)]
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100), NoNul]
+# custom exercises: description and instruction optional, stored as ""
+# (api-rules.md "Custom exercises")
+Text = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000), NoNul]
+SearchText = Annotated[str, NoNul]
 MAX_SECONDARY_GROUPS = 9  # every seeded group but the primary
 
 
@@ -185,7 +188,7 @@ async def list_exercises(
     custom_only: Annotated[
         bool, Query(description="Only the user's own exercises (My exercises)")
     ] = False,
-    q: Annotated[str | None, Query(max_length=100)] = None,
+    q: Annotated[SearchText | None, Query(max_length=100)] = None,
     muscle_group_id: Annotated[int | None, Query(ge=1, le=INT_MAX)] = None,
     difficulty_level: DifficultyLevel | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
@@ -233,7 +236,7 @@ class CustomExerciseBody(BaseModel):
     """A custom exercise has exactly one primary muscle group (api-rules.md)."""
 
     name: Name
-    # TODO(questions.md [B-29] custom-exercise-level): required, as for library exercises
+    # required, as for library exercises (api-rules.md "Custom exercises")
     difficulty_level: DifficultyLevel
     equipment: Equipment
     is_compound: bool = False
@@ -393,7 +396,7 @@ async def list_foods(
     custom_only: Annotated[
         bool, Query(description='Only the user\'s own foods ("My foods")')
     ] = False,
-    q: Annotated[str | None, Query(max_length=150)] = None,
+    q: Annotated[SearchText | None, Query(max_length=150)] = None,
     category_id: Annotated[int | None, Query(ge=1, le=INT_MAX)] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
     offset: Annotated[int, Query(ge=0, le=INT_MAX)] = 0,
@@ -422,7 +425,9 @@ async def get_food(food_id: FoodId, user: User, service: Service) -> FoodItemOut
 # ---------------------------------------------------------------- own foods (B-31)
 
 FoodName = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=OWN_FOOD_NAME_MAX)
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=OWN_FOOD_NAME_MAX),
+    NoNul,
 ]
 Kcal100g = Annotated[float, Field(ge=0, le=float(OWN_FOOD_KCAL_MAX))]
 Macro100g = Annotated[float, Field(ge=0, le=float(OWN_FOOD_MACRO_G_MAX))]

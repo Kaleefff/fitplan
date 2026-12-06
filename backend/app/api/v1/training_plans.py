@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from app.api.deps import (
     CurrentUser,
+    NoNul,
     get_current_user,
     get_profile_reader,
     get_training_plan_service,
@@ -164,10 +165,14 @@ NOT_FOUND = _error("No such plan of the user")
 # ---------------------------------------------------------------- own plans (B-30, 13.1)
 
 PlanName = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=OWN_PLAN_NAME_MAX)
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=OWN_PLAN_NAME_MAX),
+    NoNul,
 ]
 SessionName = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=OWN_SESSION_NAME_MAX)
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=OWN_SESSION_NAME_MAX),
+    NoNul,
 ]
 Weekday = Annotated[int, Field(ge=1, le=7, description="1 = Monday")]
 Sets = Annotated[int, Field(ge=OWN_SETS_MIN, le=OWN_SETS_MAX)]

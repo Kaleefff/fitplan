@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from app.api.deps import (
     CurrentUser,
+    NoNul,
     get_current_user,
     get_schedule_service,
     get_training_plan_service,
@@ -31,7 +32,7 @@ class ReminderBody(BaseModel):
     message_type: Literal["meal_reminder", "training_reminder"]
     day_of_week: Weekday | None = Field(None, description="null = every day")
     time_of_day: time = Field(description="Local wall-clock time of the user, never converted")
-    message: Annotated[str, Field(max_length=250)]
+    message: Annotated[str, Field(max_length=250), NoNul]
     is_enabled: bool = True
 
 

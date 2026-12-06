@@ -35,7 +35,7 @@ class BodyMetricsBody(BaseModel):
     bicep: Cm | None = None
     hip: Cm | None = None
     calf: Cm | None = None
-    fat_percentage: Annotated[float, Field(ge=0, le=99.99)] | None = None
+    fat_percentage: Annotated[float, Field(ge=0, le=100)] | None = None
 
     def to_input(self) -> MetricsIn:
         def two_places(value: float | None) -> Decimal | None:
@@ -109,7 +109,7 @@ async def list_body_metrics(
     responses={
         **VALIDATION_ERROR_RESPONSE,
         401: UNAUTHORIZED,
-        409: _error("client_uuid of a deleted or foreign row, or the day is taken"),
+        409: _error("client_uuid of the user's deleted measurement, or the day is taken"),
     },
 )
 async def save_body_metrics(

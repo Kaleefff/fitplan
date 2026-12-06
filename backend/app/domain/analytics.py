@@ -5,11 +5,12 @@ zone: `week` = today - 6 to today, `month` 30 days, `3months` 90 days.
 """
 
 from collections import defaultdict
-from dataclasses import dataclass, field
+from collections.abc import Sequence
+from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from decimal import Decimal
 
-from app.domain.compliance import diet_compliance, workout_compliance
+from app.domain.compliance import diet_compliance_by_day, workout_compliance
 from app.domain.constants import KEY_LIFTS, MIN_HISTORY_DAYS, PERIOD_DAYS, PR_MAX_REPS
 from app.domain.records import e1rm
 
@@ -33,6 +34,11 @@ class ActivePlan:
     end: date
     sessions_per_week: int = 0  # training plan
     daily_kcal: int = 0  # diet plan
+
+
+# Analytics passes the one active plan; a report passes the plans in force over its period,
+# one segment per run of days under the same plan (`plans_in_force`)
+Plans = ActivePlan | tuple[ActivePlan, ...] | None
 
 
 @dataclass(frozen=True)
@@ -66,8 +72,8 @@ class AnalyticsData:
     workouts: list[tuple[int, date]]  # live workouts in the window: (id, log date)
     sets: list[LoggedSetRow]  # of those workouts
     daily_kcal: dict[date, Decimal]  # logged kcal per day in the window
-    training_plan: ActivePlan | None
-    diet_plan: ActivePlan | None
+    training_plan: Plans
+    diet_plan: Plans
 
 
 def window(period: str, today: date) -> tuple[date, date]:
@@ -79,31 +85,66 @@ def enough_history(record_days: int) -> bool:
     return record_days >= MIN_HISTORY_DAYS
 
 
-def _overlap(start: date, end: date, plan: ActivePlan) -> tuple[date, date] | None:
-    first, last = max(start, plan.start), min(end, plan.end)
-    return (first, last) if first <= last else None
+def plans_in_force(plans: Sequence[ActivePlan], start: date, end: date) -> tuple[ActivePlan, ...]:
+    """Section 7 for a report: each day of start..end uses the plan in force that day, the
+    one with start <= day <= end and the latest start (the later in `plans` on a tie).
+    Consecutive days under one plan form one segment; days under no plan are left out."""
+    segments: list[ActivePlan] = []
+    chosen_before: ActivePlan | None = None
+    day = start
+    while day <= end:
+        chosen = None
+        for plan in plans:
+            if plan.start <= day <= plan.end and (chosen is None or plan.start >= chosen.start):
+                chosen = plan
+        if chosen is not None:
+            if chosen is chosen_before:
+                segments[-1] = replace(segments[-1], end=day)
+            else:
+                segments.append(replace(chosen, start=day, end=day))
+        chosen_before = chosen
+        day += timedelta(days=1)
+    return tuple(segments)
+
+
+def _covered(plans: Plans, start: date, end: date) -> list[tuple[ActivePlan, date, date]]:
+    """(plan, first, last) of each plan segment inside start..end."""
+    segments = () if plans is None else (plans,) if isinstance(plans, ActivePlan) else plans
+    covered = []
+    for plan in segments:
+        first, last = max(start, plan.start), min(end, plan.end)
+        if first <= last:
+            covered.append((plan, first, last))
+    return covered
 
 
 def training_compliance(
-    workouts: list[tuple[int, date]], plan: ActivePlan | None, start: date, end: date
+    workouts: list[tuple[int, date]], plans: Plans, start: date, end: date
 ) -> float | None:
-    """Section 7: workouts in the covered part / (sessions per week x covered days / 7)."""
-    if plan is None or (covered := _overlap(start, end, plan)) is None:
+    """Section 7: workouts in the covered part / (sessions per week x covered days / 7),
+    the planned sessions summed over the plans in force."""
+    covered = _covered(plans, start, end)
+    if not covered:
         return None
-    first, last = covered
-    done = sum(1 for _, day in workouts if first <= day <= last)
-    return workout_compliance(done, plan.sessions_per_week, (last - first).days + 1)
+    done = sum(1 for _, day in workouts if any(f <= day <= la for _, f, la in covered))
+    if len(covered) == 1:
+        plan, first, last = covered[0]
+        return workout_compliance(done, plan.sessions_per_week, (last - first).days + 1)
+    planned = planned_sessions(plans, start, end)
+    return None if not planned else done / planned * 100
 
 
 def _diet_compliance(
-    daily_kcal: dict[date, Decimal], plan: ActivePlan | None, start: date, end: date
+    daily_kcal: dict[date, Decimal], plans: Plans, start: date, end: date
 ) -> float | None:
-    """Section 7: days from the plan start within +/-10 % / days; a day without logs fails."""
-    if plan is None or (covered := _overlap(start, end, plan)) is None:
-        return None
-    first, last = covered
-    days = [first + timedelta(days=i) for i in range((last - first).days + 1)]
-    return diet_compliance(days, daily_kcal, plan.daily_kcal)
+    """Section 7: covered days within +/-10 % of that day's plan target / covered days; a
+    day without logs fails."""
+    target_by_day = {
+        first + timedelta(days=i): plan.daily_kcal
+        for plan, first, last in _covered(plans, start, end)
+        for i in range((last - first).days + 1)
+    }
+    return diet_compliance_by_day(target_by_day, daily_kcal)
 
 
 def _counted(row: LoggedSetRow) -> bool:
@@ -146,18 +187,29 @@ def summary(period: str, today: date, record_days: int, data: AnalyticsData) -> 
     return period_summary(start, end, data)
 
 
-def planned_sessions(plan: ActivePlan | None, start: date, end: date) -> float | None:
-    """Section 7's workout compliance denominator: sessions per week x covered days / 7."""
-    if plan is None or (covered := _overlap(start, end, plan)) is None:
+def planned_sessions(plans: Plans, start: date, end: date) -> float | None:
+    """Section 7's workout compliance denominator: sessions per week x covered days / 7,
+    summed over the plans in force."""
+    covered = _covered(plans, start, end)
+    if not covered:
         return None
-    first, last = covered
-    return plan.sessions_per_week * ((last - first).days + 1) / 7
+    return sum(
+        plan.sessions_per_week * ((last - first).days + 1) / 7 for plan, first, last in covered
+    )
 
 
 def period_summary(start: date, end: date, data: AnalyticsData) -> Summary:
     """The metrics of section 8 over any period (an analytics window or a report)."""
     if not (data.weigh_ins or data.workouts or data.daily_kcal):
-        return Summary("ok", start, end)  # a window without data: null metrics
+        # a window without data: null metrics, but compliance is still section 7 (0 % under
+        # a plan that covers the window, null without one)
+        return Summary(
+            "ok",
+            start,
+            end,
+            workout_compliance_pct=training_compliance([], data.training_plan, start, end),
+            diet_compliance_pct=_diet_compliance({}, data.diet_plan, start, end),
+        )
     days = (end - start).days + 1
     weights = [w for _, w in data.weigh_ins]
     total = len(data.workouts)
