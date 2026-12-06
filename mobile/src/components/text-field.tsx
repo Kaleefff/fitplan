@@ -29,7 +29,7 @@ export function TextField({ label, error, helper, unit, password = false, ...inp
           styles.box,
           {
             backgroundColor: colors.surface,
-            borderColor: error ? colors.danger : colors.border,
+            borderColor: error ? colors.danger : colors.outline,
             borderRadius: radius.md,
             paddingHorizontal: spacing.md,
           },

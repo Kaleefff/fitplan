@@ -102,7 +102,7 @@ describe('ExcludedFoodsScreen', () => {
 
     expect(await screen.findByText('Your current diet plan has foods you excluded')).toBeOnTheScreen();
     expect(screen.getByText('Broccoli. Generate a new plan without them?')).toBeOnTheScreen();
-    await fireEvent.press(screen.getByRole('button', { name: 'Generate new plan' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Generate a new plan' }));
 
     expect(mockGenerate).toHaveBeenCalledWith({
       meals_per_day: 3,
@@ -125,7 +125,7 @@ describe('ExcludedFoodsScreen', () => {
 
     expect(mockSaveExcluded).toHaveBeenCalledWith([]);
     await screen.findByText(SAVED);
-    expect(screen.queryByText('Generate new plan')).not.toBeOnTheScreen();
+    expect(screen.queryByText('Generate a new plan')).not.toBeOnTheScreen();
   });
 
   it('offers no new plan over an own plan, whose meals the list does not change (13.2)', async () => {
@@ -138,7 +138,7 @@ describe('ExcludedFoodsScreen', () => {
     await save();
 
     await screen.findByText(SAVED);
-    expect(screen.queryByText('Generate new plan')).not.toBeOnTheScreen();
+    expect(screen.queryByText('Generate a new plan')).not.toBeOnTheScreen();
   });
 
   it('explains when the new plan cannot be made', async () => {
@@ -150,7 +150,7 @@ describe('ExcludedFoodsScreen', () => {
     await screen.findByRole('checkbox', { name: 'Exclude Broccoli' });
 
     await save();
-    await fireEvent.press(await screen.findByRole('button', { name: 'Generate new plan' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Generate a new plan' }));
 
     expect(
       await screen.findByText(

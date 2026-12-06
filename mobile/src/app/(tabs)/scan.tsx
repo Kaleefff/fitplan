@@ -240,8 +240,13 @@ export default function ScanScreen() {
       </Card>
 
       {step.kind === 'failed' ? (
-        <Card style={{ borderColor: colors.danger, borderLeftWidth: 4 }} accessibilityRole="alert">
-          <AppText variant="bodyStrong">The photo could not be analysed</AppText>
+        <Card style={{ borderColor: colors.danger }} accessibilityRole="alert">
+          <View style={[styles.row, { gap: spacing.sm }]}>
+            <Ionicons name="alert-circle-outline" size={22} color={colors.danger} />
+            <AppText variant="bodyStrong" style={styles.fill}>
+              The photo could not be analysed
+            </AppText>
+          </View>
           <AppText>{step.message}</AppText>
           <Button title="Try again" onPress={() => send(step.photo)} />
         </Card>
@@ -264,4 +269,5 @@ const styles = StyleSheet.create({
   track: { height: 8, width: '100%', overflow: 'hidden' },
   bar: { height: 8 },
   row: { flexDirection: 'row', alignItems: 'center' },
+  fill: { flex: 1 },
 });

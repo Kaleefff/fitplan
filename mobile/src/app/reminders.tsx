@@ -52,7 +52,7 @@ function PermissionCard({ permission, onAsk }: { permission: Permission; onAsk: 
     return null;
   }
   return (
-    <Card style={{ borderColor: colors.warning, borderLeftWidth: 4 }} accessibilityRole="alert">
+    <Card style={{ borderColor: colors.warning }} accessibilityRole="alert">
       <View style={[styles.row, { gap: spacing.sm }]}>
         <Ionicons name="notifications-off-outline" size={22} color={colors.warning} />
         <AppText variant="bodyStrong" style={styles.fill}>
@@ -106,7 +106,7 @@ function ReminderRow({
         value={enabled}
         onValueChange={onToggle}
         accessibilityLabel={`Reminder ${when}: ${reminder.message}`}
-        trackColor={{ true: colors.primary, false: colors.border }}
+        trackColor={{ true: colors.primary, false: colors.outline }}
       />
     </View>
   );
