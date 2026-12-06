@@ -10,8 +10,9 @@ import { Button } from '@/components/button';
 import { Card } from '@/components/card';
 import { Dialog } from '@/components/dialog';
 import { FormMessage } from '@/components/form-message';
-import { OptionGroup } from '@/components/option-group';
+import { OptionGroup, type Option } from '@/components/option-group';
 import { Screen } from '@/components/screen';
+import { SelectField } from '@/components/select-field';
 import { TextField } from '@/components/text-field';
 import { WarningNote } from '@/components/warning-note';
 import { useAppTheme } from '@/hooks/use-app-theme';
@@ -40,6 +41,16 @@ function clockTime(iso: string) {
   const date = new Date(iso);
   return `${date.getHours()}:${String(date.getMinutes()).padStart(2, '0')}`;
 }
+
+/** RPE of one set, optional: "–" leaves it empty */
+const SET_RPE_OPTIONS: Option<string>[] = [
+  { value: '', label: '–', hint: 'Not rated' },
+  { value: '1', label: '1', hint: 'Very easy' },
+  ...['2', '3', '4'].map((value) => ({ value, label: value })),
+  { value: '5', label: '5', hint: 'Moderate' },
+  ...['6', '7', '8', '9'].map((value) => ({ value, label: value })),
+  { value: '10', label: '10', hint: 'Maximum effort' },
+];
 
 const RPE_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((value) => ({ value, label: String(value) }));
 
@@ -89,15 +100,21 @@ function SetRow({ name, number, set, errors, onChange, fieldRef }: SetRowProps) 
           />
         </View>
         <View style={styles.field}>
-          <TextField
-            ref={fieldRef('rpe')}
+          {/* Picked from a list, so no keyboard is needed between sets */}
+          <SelectField
             label="RPE"
             accessibilityLabel={`${label}, RPE (optional)`}
+            dialogTitle={`Set ${number}: how hard was it?`}
+            description={
+              <AppText color="textMuted">
+                Optional. Rate the set if you want to; the whole workout is rated at the end.
+              </AppText>
+            }
+            options={SET_RPE_OPTIONS}
             value={set.rpe}
-            onChangeText={(rpe) => onChange({ rpe })}
-            error={errors.rpe}
-            keyboardType="number-pad"
+            onChange={(rpe) => onChange({ rpe })}
             placeholder="–"
+            error={errors.rpe}
           />
         </View>
         <Pressable
@@ -418,6 +435,9 @@ export default function WorkoutScreen() {
           <AppText color="textMuted">
             Tick each set when you finish it. Change the reps or weight if you did something else.
           </AppText>
+          <AppText variant="caption" color="textMuted">
+            RPE of a set is optional. Rating the whole workout at the end is required.
+          </AppText>
         </Card>
         {restored && startedAt ? (
           <FormMessage
@@ -481,7 +501,7 @@ export default function WorkoutScreen() {
 
         <Card style={{ gap: spacing.md }}>
           <OptionGroup
-            label="How hard was the whole workout? (RPE)"
+            label="How hard was the whole workout? (RPE, required)"
             options={RPE_OPTIONS}
             value={rpe}
             onChange={(value) => {

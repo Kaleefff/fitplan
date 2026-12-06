@@ -117,6 +117,34 @@ describe('WorkoutScreen', () => {
     expect(mockLogWorkout).not.toHaveBeenCalled();
   });
 
+  it('picks the RPE of a set from a list, and it stays optional', async () => {
+    mockLogWorkout.mockResolvedValue({ workout: { id: 7 }, adjustments: [], new_personal_records: [] });
+    await renderWithTheme(<WorkoutScreen />);
+    await screen.findByText('Full Body A');
+    expect(
+      screen.getByText('RPE of a set is optional. Rating the whole workout at the end is required.'),
+    ).toBeOnTheScreen();
+    expect(screen.getByText('How hard was the whole workout? (RPE, required)')).toBeOnTheScreen();
+
+    await press('Barbell back squat, set 1, RPE (optional): Not rated');
+    expect(screen.getByText('Set 1: how hard was it?')).toBeOnTheScreen();
+    // The open window comes before the workout RPE (also 1-10) in the tree
+    const [inWindow, workoutRpe] = screen.getAllByRole('radio', { name: '8' });
+    expect(workoutRpe).toBeOnTheScreen();
+    await fireEvent.press(inWindow);
+    const setRpe = screen.getByRole('button', { name: 'Barbell back squat, set 1, RPE (optional): 8' });
+    expect(setRpe).toBeOnTheScreen();
+
+    await tick('Barbell back squat, set 1, done');
+    await tick('Barbell back squat, set 2, done');
+    await fireEvent.press(screen.getByRole('radio', { name: '7' }));
+    await press('Save workout');
+    expect(mockLogWorkout.mock.calls[0][0].exercises[0].sets.map((set: { rpe: number | null }) => set.rpe)).toEqual([
+      8,
+      null,
+    ]);
+  });
+
   it('keeps the same client_uuid when a failed save is repeated', async () => {
     mockLogWorkout.mockRejectedValueOnce(new TypeError('Network request failed'));
     mockLogWorkout.mockResolvedValueOnce({ workout: { id: 7 }, adjustments: [], new_personal_records: [] });
