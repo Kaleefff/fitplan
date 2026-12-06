@@ -214,6 +214,24 @@ def test_invalid_uploads_are_rejected_before_the_ai(api, provider):
     assert provider.calls == []
 
 
+def test_a_deleted_users_token_is_401_before_the_ai_and_stores_nothing(
+    api, provider, buffer, tmp_path
+):
+    # api-rules.md "Recognition": the access token outlives the account by up to 15 min
+    # (docs/gdpr_deletion_audit.md F5); the upload checks the user before Gemini is called
+    headers = _login(api)
+    deleted = api.post("/api/v1/users/me/delete", json={"password": "secret123"}, headers=headers)
+    assert deleted.status_code == 204, deleted.text
+
+    response = _upload(api, headers)
+
+    assert response.status_code == 401, response.text
+    assert response.json()["code"] == "unauthorized"
+    assert provider.calls == []
+    assert buffer.count_documents({}) == 0
+    assert _files(tmp_path) == []
+
+
 # ---------------------------------------------------------------- review and confirm (B-20)
 
 

@@ -81,6 +81,8 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        # refuse to start rather than answer every auth call with a 500
+        settings.jwt_signing_key()
         if health_checker is not None:
             app.state.health_checker = health_checker
             app.state.recognitions = recognitions

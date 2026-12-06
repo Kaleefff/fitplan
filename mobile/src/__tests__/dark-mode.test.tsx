@@ -279,6 +279,15 @@ describe('colour tokens (M-23, NFR-UX)', () => {
     expect(contrast(palette.onPrimary, palette.danger)).toBeGreaterThanOrEqual(4.5);
   });
 
+  it.each([
+    ['light', lightColors],
+    ['dark', darkColors],
+  ] as [string, ThemeColors][])('control outlines stand out in the %s theme (WCAG 1.4.11)', (_theme, palette) => {
+    for (const ground of [palette.surface, palette.background, palette.surfaceAlt]) {
+      expect(contrast(palette.outline, ground)).toBeGreaterThanOrEqual(3);
+    }
+  });
+
   it('screens and components take colours from the theme, never as literals', () => {
     const files: string[] = [];
     const walk = (dir: string) => {

@@ -19,7 +19,16 @@ from decimal import Decimal
 from pathlib import Path
 
 from app.db.seed import SEED_DIR, split_names
-from app.domain.constants import MEAL_ROLES, SNACK_OPTIONAL_ROLE, DietRole, DietType, MealType
+from app.domain.constants import (
+    KCAL_PER_G_CARBS,
+    KCAL_PER_G_FAT,
+    KCAL_PER_G_PROTEIN,
+    MEAL_ROLES,
+    SNACK_OPTIONAL_ROLE,
+    DietRole,
+    DietType,
+    MealType,
+)
 from app.domain.diet import FoodInfo
 
 REPORT_NAME = "food_coverage.md"
@@ -39,7 +48,7 @@ def kcal_gap(row: dict[str, str]) -> tuple[Decimal, Decimal, Decimal]:
     """(4P + 4C + 9F, |kcal - that|, allowed difference) per algorithms.md 0."""
     kcal = Decimal(row["cals_per_100g"])
     protein, fat, carbs = (Decimal(row[f"{m}_per_100g"]) for m in ("protein", "fat", "carbs"))
-    calc = 4 * protein + 4 * carbs + 9 * fat
+    calc = KCAL_PER_G_PROTEIN * protein + KCAL_PER_G_CARBS * carbs + KCAL_PER_G_FAT * fat
     return calc, abs(kcal - calc), max(kcal * KCAL_SHARE, KCAL_MIN)
 
 

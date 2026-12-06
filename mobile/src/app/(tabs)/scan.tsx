@@ -30,6 +30,7 @@ import {
   type Photo,
   type Recognition,
 } from '@/scanner/scanner-api';
+import { shrinkPhoto } from '@/scanner/shrink-photo';
 
 type Step =
   | { kind: 'checking' }
@@ -136,7 +137,9 @@ export default function ScanScreen() {
       if (result.canceled || result.assets.length === 0) {
         return;
       }
-      const photo = toPhoto(result.assets[0]);
+      // Sent at the size the server analyses, not at the camera's full resolution (NFR-PERF)
+      const asset = result.assets[0];
+      const photo = await shrinkPhoto(toPhoto(asset), asset.width, asset.height);
       const problem = photoProblem(photo);
       if (problem) {
         setMessage(problem);
@@ -237,8 +240,13 @@ export default function ScanScreen() {
       </Card>
 
       {step.kind === 'failed' ? (
-        <Card style={{ borderColor: colors.danger, borderLeftWidth: 4 }} accessibilityRole="alert">
-          <AppText variant="bodyStrong">The photo could not be analysed</AppText>
+        <Card style={{ borderColor: colors.danger }} accessibilityRole="alert">
+          <View style={[styles.row, { gap: spacing.sm }]}>
+            <Ionicons name="alert-circle-outline" size={22} color={colors.danger} />
+            <AppText variant="bodyStrong" style={styles.fill}>
+              The photo could not be analysed
+            </AppText>
+          </View>
           <AppText>{step.message}</AppText>
           <Button title="Try again" onPress={() => send(step.photo)} />
         </Card>
@@ -261,4 +269,5 @@ const styles = StyleSheet.create({
   track: { height: 8, width: '100%', overflow: 'hidden' },
   bar: { height: 8 },
   row: { flexDirection: 'row', alignItems: 'center' },
+  fill: { flex: 1 },
 });

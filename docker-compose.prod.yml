@@ -85,7 +85,7 @@ services:
     container_name: !reset null
 
   # Internal SMTP sink only: the backend sends to mailpit:1025, the web UI is not published
-  # (questions.md [Z-01] smtp-prod)
+  # (setup.md "Production-like stack (Z-01)")
   mailpit:
     logging: *logging
     container_name: !reset null

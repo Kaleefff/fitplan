@@ -4,7 +4,7 @@ The TTL index removes an expired recognition, so its `photoUrl` cannot be read a
 A photo is therefore an orphan when nothing references it: no unexpired recognition, no
 `nutrition_log.meal_photo_url`, and it is older than the TTL plus a grace period, so an
 upload whose document is not written yet, or a confirm running right now, is never
-touched (questions.md, DB-07). The same rule removes the leftovers of a failed
+touched (mongo_buffer.md "Photo cleanup"). The same rule removes the leftovers of a failed
 account-deletion step. Nothing is deleted when MongoDB or PostgreSQL cannot be read.
 """
 

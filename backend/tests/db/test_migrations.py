@@ -70,6 +70,7 @@ from app.db.models import (
     WorkoutSet,
 )
 from app.db.session import database_url
+from tests.db.conftest import PROBE_CONNECT_ARGS
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 TEST_DB = "fitplan_test"
@@ -106,7 +107,11 @@ def run_alembic(engine: Engine, action: str, revision: str) -> None:
 
 @pytest.fixture(scope="module")
 def admin_engine() -> Iterator[Engine]:
-    engine = create_engine(database_url().set(database="postgres"), isolation_level="AUTOCOMMIT")
+    engine = create_engine(
+        database_url().set(database="postgres"),
+        isolation_level="AUTOCOMMIT",
+        connect_args=PROBE_CONNECT_ARGS,
+    )
     try:
         with engine.connect():
             pass
@@ -498,6 +503,57 @@ def test_0006_rejects_a_second_account_differing_only_in_case(empty_db: Engine) 
     run_alembic(empty_db, "downgrade", "0005")
     assert not has_email_lower_index(empty_db)
     add_users(empty_db, "ANN@EXAMPLE.COM")  # allowed again without the index
+
+
+def test_0010_lowercases_every_stored_email(empty_db: Engine) -> None:
+    run_alembic(empty_db, "upgrade", "0009")
+    add_users(empty_db, "Ann.Smith@Example.COM", "bob@example.com")
+
+    run_alembic(empty_db, "upgrade", "0010")
+
+    assert user_emails(empty_db) == {"ann.smith@example.com", "bob@example.com"}
+
+
+def test_0010_stops_naming_the_ids_when_emails_differ_only_in_case(empty_db: Engine) -> None:
+    run_alembic(empty_db, "upgrade", "0009")
+    with empty_db.begin() as connection:  # only possible without the 0006 index
+        connection.execute(text("DROP INDEX ux_app_user_email_lower"))
+    add_users(empty_db, "Ann@example.com", "ann@example.com")
+
+    with pytest.raises(DBAPIError, match=r"accounts \{1,2\}") as error:
+        run_alembic(empty_db, "upgrade", "0010")
+
+    assert "ann@" not in str(error.value.orig).lower()
+    assert alembic_revision(empty_db) == "0009"
+    assert user_emails(empty_db) == {"Ann@example.com", "ann@example.com"}
+
+
+def add_measurement(engine: Engine, fat_percentage: str) -> None:
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO body_metrics (user_id, measured_on, weight, fat_percentage)"
+                " VALUES (1, '2026-12-05', 75, :fat)"
+            ),
+            {"fat": Decimal(fat_percentage)},
+        )
+
+
+def test_0011_stores_a_fat_percentage_of_100_and_its_downgrade_refuses_it(
+    empty_db: Engine,
+) -> None:
+    run_alembic(empty_db, "upgrade", "0011")
+    add_users(empty_db, "ann@example.com")
+    add_measurement(empty_db, "100")
+
+    with pytest.raises(DBAPIError, match="fat_percentage of 100"):
+        run_alembic(empty_db, "downgrade", "0010")
+    assert alembic_revision(empty_db) == "0011"
+
+    with empty_db.begin() as connection:
+        connection.execute(text("UPDATE body_metrics SET fat_percentage = 99.99"))
+    run_alembic(empty_db, "downgrade", "0010")
+    assert alembic_revision(empty_db) == "0010"
 
 
 SYNC_INDEX_COLUMNS = ("user_id", "updated_at", "id")

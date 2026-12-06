@@ -20,6 +20,9 @@ from app.core.config import get_settings
 from app.db.repositories.meal_recognitions import COLLECTION
 
 MONGO_TEST_DB = "fitplan_buffer_test"
+# L38: a PostgreSQL probe gives up after 2 s, so the tests skip instead of hanging when
+# the stores are not running
+PROBE_CONNECT_ARGS = {"connect_timeout": 2}
 SERVER_SELECTION_MS = 1000
 
 # Remove users with DELETE, never with TRUNCATE app_user ... CASCADE. TRUNCATE CASCADE

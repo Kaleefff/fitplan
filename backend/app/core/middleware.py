@@ -8,15 +8,45 @@ from fastapi import FastAPI
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.cors import CORSMiddleware
+from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.core.config import Settings
-from app.core.errors import ErrorCode, error_body
+from app.core.errors import ErrorCode, error_body, unhandled_error_response
 
 REQUEST_ID_HEADER = "X-Request-ID"
 # multipart photo upload (FR-N1), the only route with the larger limit
 UPLOAD_PATHS = frozenset({"/api/v1/meals/recognitions"})
+# the methods the routes serve; the CORS middleware answers the OPTIONS preflight itself
+CORS_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"]
+
+
+class UnhandledErrorMiddleware:
+    """The 500 of an unexpected error, answered inside the other middleware so that it
+    carries the request ID and the security headers. The error is raised again for the
+    server's own error log."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        started = False
+
+        async def tracking_send(message: Message) -> None:
+            nonlocal started
+            started = started or message["type"] == "http.response.start"
+            await send(message)
+
+        try:
+            await self.app(scope, receive, tracking_send)
+        except Exception:
+            if not started:
+                await unhandled_error_response(Request(scope))(scope, receive, send)
+            raise
 
 
 class BodySizeLimitMiddleware:
@@ -89,7 +119,9 @@ class SecurityHeadersMiddleware:
 
 
 def add_middleware(app: FastAPI, settings: Settings, docs_path: str) -> None:
-    # The last one added runs first: request ID, CORS, security headers, body limit.
+    # The last one added runs first: request ID, CORS, security headers, body limit,
+    # unexpected errors.
+    app.add_middleware(UnhandledErrorMiddleware)
     app.add_middleware(
         BodySizeLimitMiddleware,
         max_bytes=settings.max_body_bytes,
@@ -99,7 +131,7 @@ def add_middleware(app: FastAPI, settings: Settings, docs_path: str) -> None:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
-        allow_methods=["*"],
+        allow_methods=CORS_METHODS,
         allow_headers=["Authorization", "Content-Type", REQUEST_ID_HEADER],
         expose_headers=[REQUEST_ID_HEADER, "Retry-After"],
     )

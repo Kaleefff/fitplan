@@ -38,7 +38,15 @@ from pydantic import BaseModel, Field, ValidationError
 
 from app.config import Settings
 from app.provider import ProviderError, ProviderTimeoutError
-from app.schemas import MAX_ALTERNATIVES, MAX_ITEMS, Alternative, Item, ModelInfo, Prediction
+from app.schemas import (
+    MAX_ALTERNATIVES,
+    MAX_ITEMS,
+    Alternative,
+    Confidence,
+    Item,
+    ModelInfo,
+    Prediction,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -109,8 +117,6 @@ def normalise(label: str) -> str:
 
 
 # ---------------------------------------------------------------- the model's answer
-
-Confidence = Annotated[float, Field(ge=0, le=1, allow_inf_nan=False)]
 
 
 class _AnswerAlternative(BaseModel):

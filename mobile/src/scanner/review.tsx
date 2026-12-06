@@ -247,7 +247,7 @@ export function Review({ recognition, photoUri, onChange, onSaved, onDiscarded, 
       </Card>
 
       {allergies.length > 0 ? (
-        <Card style={{ borderColor: colors.danger, borderLeftWidth: 4 }} accessibilityRole="alert">
+        <Card style={{ borderColor: colors.danger }} accessibilityRole="alert">
           <View style={[styles.flag, { gap: spacing.sm }]}>
             <Ionicons name="alert-circle" size={22} color={colors.danger} />
             <AppText variant="bodyStrong">Allergy warning</AppText>

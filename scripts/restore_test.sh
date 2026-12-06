@@ -10,7 +10,8 @@
 # after `scripts/prod.sh backup` while nobody changes data.
 #
 # It starts a throwaway postgres:17 container (no network, no volume, no published port),
-# restores with pg_restore --exit-on-error --no-owner and compares it with the live
+# restores with pg_restore --exit-on-error --no-owner --no-privileges (the throwaway server
+# has no application role to grant to, M1) and compares it with the live
 # database: the same alembic_version, the same tables in public and the exact count(*) of
 # every table. It extracts the photo archive in that container and compares the file count
 # with the live photo volume. It prints a pass/fail table, removes the container even on
@@ -94,7 +95,8 @@ docker exec "$container" pg_isready -q -h 127.0.0.1 -U "$user" -d restore_test |
   die "the throwaway postgres did not start"
 
 restored=PASS
-docker exec "$container" pg_restore --exit-on-error --no-owner -U "$user" -d restore_test \
+docker exec "$container" pg_restore --exit-on-error --no-owner --no-privileges \
+  -U "$user" -d restore_test \
   "/tmp/$name" 2>"$work/restore.err" || restored=FAIL
 
 # psql reading SQL on stdin: the live database, the restored copy

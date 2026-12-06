@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass, field
 from datetime import date, timedelta
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
 from enum import StrEnum
 from itertools import pairwise
 
@@ -17,6 +17,7 @@ from app.domain.constants import (
     PREDICTION_MIN_WEIGH_INS,
     PREDICTION_WINDOW_DAYS,
 )
+from app.domain.rounding import round_int
 
 
 class PredictionStatus(StrEnum):
@@ -112,5 +113,5 @@ def predict_goal(
         return result(PredictionStatus.MOVING_AWAY)
     if days_to_go > MAX_DAYS_TO_GOAL:
         return result(PredictionStatus.NO_PROGRESS)
-    whole_days = int(Decimal(str(days_to_go)).quantize(Decimal(1), rounding=ROUND_HALF_UP))
+    whole_days = round_int(Decimal(str(days_to_go)))
     return result(PredictionStatus.OK, last_day + timedelta(days=whole_days))

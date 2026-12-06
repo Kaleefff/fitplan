@@ -237,7 +237,7 @@ async def test_another_users_custom_exercise_is_invisible_in_every_read(repos):
         }
         assert found == dict.fromkeys(found, sees), user
 
-    async with repos.plans() as store:  # the generator's catalogue (questions.md)
+    async with repos.plans() as store:  # the generator's catalogue (D28)
         assert mine.id not in {e.id for e in await store.catalogue(ann, include_custom=False)}
 
 

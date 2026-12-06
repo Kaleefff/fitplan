@@ -134,7 +134,8 @@ class LibraryService:
         self, user_id: int, exercise_id: int, session_exercise_id: int | None
     ) -> list[ExerciseRow]:
         """404 for an unknown exercise, for another user's session exercise and for a
-        session exercise that does not hold this exercise (questions.md, B-08)."""
+        session exercise that does not hold this exercise (openapi.yaml
+        listExerciseAlternatives)."""
         exercise = await self.exercise(user_id, exercise_id)
         primary = next((g.muscle_group_id for g in exercise.muscle_groups if g.is_primary), None)
 

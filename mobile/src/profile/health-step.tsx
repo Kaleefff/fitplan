@@ -251,7 +251,7 @@ export function InjuryEditor({ title, lists, injuries, onInjuriesChange }: Injur
       ) : null}
 
       {canAddInjuries && !adding ? (
-        <Button title="+ Add injuries" variant="secondary" onPress={() => setAdding(true)} />
+        <Button title="Add injuries" variant="secondary" onPress={() => setAdding(true)} />
       ) : null}
     </View>
   );

@@ -3,6 +3,7 @@
 Every expected number is computed by hand in the comments.
 """
 
+from dataclasses import replace
 from datetime import date, timedelta
 from decimal import Decimal as D
 
@@ -14,6 +15,9 @@ from app.domain.analytics import (
     LoggedSetRow,
     enough_history,
     key_lifts,
+    period_summary,
+    planned_sessions,
+    plans_in_force,
     series,
     summary,
     window,
@@ -90,11 +94,19 @@ def test_insufficient_history_hides_everything():
     assert (s.total_workouts, s.tonnage, s.key_lifts) == (None, None, [])
 
 
-def test_a_window_without_data_has_null_metrics():
+def test_a_window_without_data_has_null_metrics_but_zero_compliance_under_a_plan():
+    # algorithms.md 8: compliance is still section 7, so a plan that covers the window and
+    # nothing logged is 0 %, not null
     empty = AnalyticsData([], [], [], {}, DATA.training_plan, DATA.diet_plan)
     s = summary("week", TODAY, record_days=30, data=empty)
     assert s.status == "ok"
     assert (s.weight_change, s.total_workouts, s.avg_calories, s.tonnage) == (None,) * 4
+    assert (s.workout_compliance_pct, s.diet_compliance_pct, s.key_lifts) == (0.0, 0.0, [])
+
+
+def test_a_window_without_data_and_without_a_plan_has_null_compliance():
+    empty = AnalyticsData([], [], [], {}, None, None)
+    s = summary("week", TODAY, record_days=30, data=empty)
     assert (s.workout_compliance_pct, s.diet_compliance_pct, s.key_lifts) == (None, None, [])
 
 
@@ -102,6 +114,55 @@ def test_compliance_is_null_without_an_active_plan():
     data = AnalyticsData(DATA.weigh_ins, DATA.workouts, DATA.sets, DATA.daily_kcal, None, None)
     s = summary("week", TODAY, record_days=7, data=data)
     assert (s.workout_compliance_pct, s.diet_compliance_pct) == (None, None)
+
+
+def test_each_day_uses_the_covering_plan_with_the_latest_start():
+    old = ActivePlan(day(20), day(-36), sessions_per_week=3, daily_kcal=2000)  # archived
+    new = ActivePlan(day(3), day(-53), sessions_per_week=4, daily_kcal=2500)  # active
+    ended = ActivePlan(day(40), day(30), sessions_per_week=5)  # over before the period
+
+    assert plans_in_force([ended, old, new], day(6), TODAY) == (
+        ActivePlan(day(6), day(4), sessions_per_week=3, daily_kcal=2000),
+        ActivePlan(day(3), TODAY, sessions_per_week=4, daily_kcal=2500),
+    )
+    # the same start: the later in the list (the store orders by start_date, then id)
+    twin = ActivePlan(day(3), day(1), sessions_per_week=2)
+    assert plans_in_force([twin, new], day(2), TODAY) == (replace(new, start=day(2), end=TODAY),)
+    # a day under no plan is left out, and a plan that comes back starts a new segment
+    gap = ActivePlan(day(5), day(4), sessions_per_week=2)
+    later = ActivePlan(day(1), day(-5), sessions_per_week=2)
+    assert plans_in_force([gap, later], day(6), TODAY) == (
+        replace(gap, start=day(5), end=day(4)),
+        replace(later, start=day(1), end=TODAY),
+    )
+    assert plans_in_force([], day(6), TODAY) == ()
+
+
+def test_compliance_over_two_plans_in_force():
+    plans = plans_in_force(
+        [
+            ActivePlan(day(20), day(-36), sessions_per_week=3, daily_kcal=2000),
+            ActivePlan(day(3), day(-53), sessions_per_week=4, daily_kcal=2500),
+        ],
+        day(6),
+        TODAY,
+    )
+    data = AnalyticsData(
+        weigh_ins=[],
+        workouts=[(1, day(5)), (2, day(1))],
+        sets=[],
+        # day 5 on 2000 (first plan), day 1 on 2500 (second), day 0 2000 is off 2500
+        daily_kcal={day(5): D("2000"), day(1): D("2500"), day(0): D("2000")},
+        training_plan=plans,
+        diet_plan=plans,
+    )
+
+    s = period_summary(day(6), TODAY, data)
+
+    # 3 x 3 / 7 + 4 x 4 / 7 = 25 / 7 planned; 2 / (25 / 7) x 100 = 56.0
+    assert planned_sessions(plans, day(6), TODAY) == pytest.approx(25 / 7)
+    assert s.workout_compliance_pct == pytest.approx(56.0)
+    assert s.diet_compliance_pct == pytest.approx(2 / 7 * 100)
 
 
 def test_key_lifts_rank_by_workouts_then_sets_and_use_1_to_12_reps():

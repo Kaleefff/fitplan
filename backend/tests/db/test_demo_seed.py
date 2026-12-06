@@ -46,7 +46,7 @@ from app.services.analytics import AnalyticsService
 from app.services.repositories import sql_repositories
 from tests.clock import today as real_today
 from tests.conftest import FakeHealthChecker, make_settings
-from tests.db.conftest import delete_users
+from tests.db.conftest import PROBE_CONNECT_ARGS, delete_users
 from tests.db.test_migrations import run_alembic
 
 TEST_DB = "fitplan_demo_seed_test"
@@ -133,7 +133,11 @@ def anyio_backend() -> str:
 
 @pytest.fixture(scope="module")
 def engine() -> Iterator[Engine]:
-    admin = create_engine(database_url().set(database="postgres"), isolation_level="AUTOCOMMIT")
+    admin = create_engine(
+        database_url().set(database="postgres"),
+        isolation_level="AUTOCOMMIT",
+        connect_args=PROBE_CONNECT_ARGS,
+    )
     try:
         with admin.connect():
             pass
@@ -589,13 +593,14 @@ class MemoryStore:
         names = sorted(generated.exercise_names())
         self._ids = exercise_ids or {name: i for i, name in enumerate(names, start=1)}
 
-    async def record_days(self, user_id: int) -> int:
+    async def record_days(self, user_id: int, today: date) -> int:
         r = self._rows
-        return len(
+        days = (
             {w["measured_on"] for w in r.weigh_ins}
             | {w.log["log_date"] for w in r.workouts}
             | {n["log_date"] for n in r.nutrition_logs}
         )
+        return len({d for d in days if d <= today})
 
     async def data(self, user_id: int, start: date, end: date) -> AnalyticsData:
         r = self._rows

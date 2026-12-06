@@ -6,7 +6,6 @@ and excluded foods, and what is left of today's targets. For an own plan (`sourc
 custom, 13.2) it also loads the foods of today's planned meals, own foods included.
 """
 
-import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
@@ -20,6 +19,7 @@ from app.domain.constants import (
     MealType,
 )
 from app.domain.diet import FoodInfo, Macros, food_is_eligible
+from app.domain.rounding import round_half_up_to_step
 
 
 class SuggestionStatus(StrEnum):
@@ -67,7 +67,7 @@ def food_grams(food: FoodInfo, ideal_kcal: float) -> float:
     grams = ideal_kcal / kcal_per_g if kcal_per_g > 0 else food.max_portion_g
     grams = min(max(grams, food.min_portion_g), food.max_portion_g)
     step = food.portion_step_g
-    rounded = math.floor(grams / step + 0.5) * step
+    rounded = round_half_up_to_step(grams, step)
     return float(min(max(rounded, food.min_portion_g), food.max_portion_g))
 
 
@@ -79,7 +79,7 @@ def _scaled(food: FoodInfo, grams: float) -> Macros:
 def score(nutrition: Macros, ideal: Macros) -> float:
     """Step 4: Σ ((c_j - ideal_j) / ideal_j)² over protein, fat and carbs.
 
-    A macro with nothing left (ideal ≤ 0) is left out (questions.md, B-22).
+    A macro with nothing left (ideal ≤ 0) is left out (algorithms.md 10).
     """
     total = 0.0
     for value, target in zip(nutrition[1:], ideal[1:], strict=True):
@@ -160,7 +160,7 @@ def suggest_meals(
 
     limit = remaining_kcal * SUGGESTION_KCAL_MARGIN
     kept = [c for c in candidates if c.nutrition[0] <= limit]
-    # ties: planned meals first, then by id (questions.md, B-22)
+    # ties: planned meals first, then by id (algorithms.md 10)
     kept.sort(
         key=lambda c: (
             score(c.nutrition, ideal),

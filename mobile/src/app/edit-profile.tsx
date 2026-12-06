@@ -392,7 +392,7 @@ export default function EditProfileScreen() {
         onClose={() => setPlanToRenew(null)}
         footer={
           <View style={{ gap: spacing.sm }}>
-            <Button title="Generate new plan" onPress={() => renewPlan(planToRenew!)} loading={generating} />
+            <Button title="Generate a new plan" onPress={() => renewPlan(planToRenew!)} loading={generating} />
             <Button title="Not now" variant="ghost" onPress={() => setPlanToRenew(null)} />
           </View>
         }>
