@@ -3,6 +3,8 @@ from typing import Annotated, Protocol
 
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import AfterValidator
+from pydantic_core import PydanticCustomError
 
 from app.core.config import Settings
 from app.core.errors import AppError, ErrorCode
@@ -31,6 +33,17 @@ from app.services.workouts import WorkoutService
 
 # Same scheme name as the contract (`components.securitySchemes.bearerAuth`)
 _bearer = HTTPBearer(scheme_name="bearerAuth", auto_error=False)
+
+
+def _no_nul(text: str) -> str:
+    # PostgreSQL text cannot hold NUL: 422 at the field (api-rules.md "Conventions")
+    if "\x00" in text:
+        raise PydanticCustomError("invalid_value", "Text must not contain the NUL character")
+    return text
+
+
+# Metadata of every free-text request field that is stored or searched
+NoNul = AfterValidator(_no_nul)
 
 
 def get_health_checker(request: Request) -> HealthChecker:
@@ -140,7 +153,8 @@ def get_current_user(
 
 
 def auth_rate_limit(request: Request) -> None:
-    """Dependency for register, login, forgot password and password-checking account routes."""
+    """Dependency for register, login, forgot and reset password and password-checking account
+    routes."""
     limiter: RateLimiter = request.app.state.auth_rate_limiter
     client_ip = request.client.host if request.client else "unknown"
     retry_after = limiter.hit((client_ip, request.scope["route"].path))

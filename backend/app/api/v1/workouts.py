@@ -206,7 +206,7 @@ Service = Annotated[WorkoutService, Depends(get_workout_service)]
     status_code=201,
     responses={
         401: _error("Missing, expired or invalid token"),
-        409: _error("client_uuid already used by a deleted workout or another user"),
+        409: _error("client_uuid of the user's deleted workout"),
     },
 )
 async def create_workout(

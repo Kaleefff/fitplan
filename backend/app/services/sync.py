@@ -357,11 +357,12 @@ class SyncService:
                 stores.workouts, user_id, timezone, data, now
             )
             stored = result.workout
-        else:
-            assert isinstance(data, NutritionLogIn)
+        elif isinstance(data, NutritionLogIn):
             stored = await self._nutrition_logs.create_in(
                 stores.nutrition_logs, user_id, data, timezone, now
             )
+        else:
+            raise RuntimeError("a log item without workout or nutrition log data")
         if not _same(stored, data):
             # an online create of the same client_uuid committed after the lookup and the
             # service answered with that row (its replay): the server copy wins
@@ -388,7 +389,8 @@ class SyncService:
         # edit-unknown-uuid)
         if item.invalid is not None:  # (g)
             return PushResult(item.client_uuid, PushStatus.REJECTED, error=item.invalid)
-        assert isinstance(item.data, MetricsIn)
+        if not isinstance(item.data, MetricsIn):
+            raise RuntimeError("a body-metrics item without metrics data")
         # (f) one live row per day; also for an edit that moves the row (questions.md
         # [B-27] edit-day-taken)
         day = await stores.body_metrics.live_on(user_id, item.data.measured_on)
@@ -417,13 +419,15 @@ class SyncService:
             view = await stores.nutrition_logs.get(user_id, row.id)
         else:
             view = await stores.body_metrics.get(user_id, row.id)
-        assert view is not None, "a live row of the lookup, locked in this transaction"
+        if view is None:
+            raise RuntimeError("a live row of the lookup, locked in this transaction, is gone")
         return view
 
     async def _applied(self, stores: SyncStores, user_id: int, item: PushItem) -> PushResult:
         """The row's updated_at after the write, read in the same transaction."""
         row = await stores.sync.lookup(user_id, item.entity, item.client_uuid)
-        assert row is not None, "the row written in this transaction"
+        if row is None:
+            raise RuntimeError("the row written in this transaction is gone")
         return PushResult(item.client_uuid, PushStatus.APPLIED, updated_at=row.updated_at)
 
     @staticmethod

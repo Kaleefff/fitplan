@@ -89,6 +89,9 @@ RECOGNITION_EXPIRY_HOURS = 6
 RECOGNITION_CANDIDATES = 3  # K: the label plus at most 2 alternatives
 RECOGNITION_LOW_CONFIDENCE = 0.30  # low_confidence when confidence < this value
 PLAN_DURATION_DAYS = 56
+# accepted start_date: today - past .. today + future (questions.md [B-11, B-12]
+# accept-start-date); a plan started PLAN_DURATION_DAYS ago ends today
+PLAN_START_PAST_DAYS, PLAN_START_FUTURE_DAYS = PLAN_DURATION_DAYS, 365
 WEIGHT_STEP_KG = Decimal("2.5")
 
 # "Own plans" (FR-P11, P12, P16; 13)

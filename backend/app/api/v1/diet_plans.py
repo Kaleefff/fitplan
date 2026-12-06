@@ -6,7 +6,13 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Body, Depends, Path
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
-from app.api.deps import CurrentUser, get_current_user, get_diet_plan_service, get_user_repository
+from app.api.deps import (
+    CurrentUser,
+    NoNul,
+    get_current_user,
+    get_diet_plan_service,
+    get_user_repository,
+)
 from app.core.errors import VALIDATION_ERROR_RESPONSE, AppError, Error, ErrorCode
 from app.domain.constants import (
     BELOW_RECOMMENDED_MINIMUM,
@@ -47,7 +53,7 @@ PlanId = Annotated[int, Path(ge=1, le=INT_MAX)]
 class GenerateDietPlanRequest(BaseModel):
     meals_per_day: Annotated[int, Field(ge=MEALS_PER_DAY_MIN, le=MEALS_PER_DAY_MAX)]
     diet_type: DietType = DietType.OMNIVORE
-    dietary_restrictions: Annotated[str, Field(max_length=500)] | None = Field(
+    dietary_restrictions: Annotated[str, Field(max_length=500), NoNul] | None = Field(
         None, description="A free-text note; it does not filter (algorithms.md 5.2)"
     )
 
@@ -167,7 +173,9 @@ NOT_FOUND = _error("No such plan of the user")
 # ---------------------------------------------------------------- own plans (B-30, 13.2)
 
 Name = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=OWN_PLAN_NAME_MAX)
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=OWN_PLAN_NAME_MAX),
+    NoNul,
 ]
 Kcal = Annotated[int, Field(ge=OWN_KCAL_MIN, le=OWN_KCAL_MAX)]
 MacroG = Annotated[

@@ -127,6 +127,19 @@ def test_change_email_cases(api, repos):
     assert repos.users.rows[1].email == "ann@example.com"
 
 
+def test_a_new_email_is_lowercased_as_a_whole(api, repos):
+    headers = _auth(_register(api))
+
+    changed = api.post(
+        "/api/v1/users/me/email",
+        json={"new_email": "Anna.Nowak@Example.COM", "current_password": PASSWORD},
+        headers=headers,
+    )
+
+    assert changed.json()["email"] == "anna.nowak@example.com"
+    assert repos.users.rows[1].email == "anna.nowak@example.com"
+
+
 def test_social_only_account_has_no_password_to_check(api, repos):
     headers = _auth(_register(api))
     asyncio.run(repos.users.set_password(1, None))

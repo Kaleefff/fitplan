@@ -16,7 +16,7 @@ Behaviour the OpenAPI contract (`docs/api/openapi.yaml`, D-03) must follow and t
 - bcrypt cost 12 (`BCRYPT_ROUNDS`); passwords 8–72 bytes, never logged or returned.
 - Access token 15 min; refresh token 30 days, sliding (each rotation gives a fresh 30 days), rotated on every use; reuse of a rotated token revokes its whole family. Access tokens stay valid until expiry after logout (no deny list).
 - Logout with the caller's own refresh token (even an already rotated one) revokes its family, 204; an unknown or foreign token is 401 and revokes nothing.
-- Rate limit on register, login, forgot password and the password-checking account routes: 10 requests per 60 s per client IP and route (`AUTH_RATE_LIMIT`, `AUTH_RATE_WINDOW_SECONDS`), per process; the hard limit is at the reverse proxy. No per-account lockout.
+- Rate limit on register, login, forgot password, password reset and the password-checking account routes: 10 requests per 60 s per client IP and route (`AUTH_RATE_LIMIT`, `AUTH_RATE_WINDOW_SECONDS`), per process; the hard limit is at the reverse proxy. No per-account lockout.
 - Registration: `name` and `surname` required, 1–100 characters after trimming. Wrong password and unknown email give the same response.
 - Email addresses are lowercased as a whole (local part and domain) on register, login and email change: one account per mailbox.
 - Password reset: token stored hashed, single use, 1 h expiry, same response whether the email exists or not; a reset revokes all refresh tokens.

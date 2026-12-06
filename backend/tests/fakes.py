@@ -128,6 +128,10 @@ class InMemoryPasswordResetRepository:
     async def add(self, user_id: int, token_hash: str, expires_at: datetime) -> None:
         self.tokens[token_hash] = [user_id, expires_at, False]
 
+    async def is_live(self, token_hash: str, now: datetime) -> bool:
+        token = self.tokens.get(token_hash)
+        return token is not None and not token[2] and token[1] > now
+
     async def reset(self, token_hash: str, now: datetime, password_hash: str) -> int | None:
         token = self.tokens.get(token_hash)
         if token is None or token[2] or token[1] <= now:

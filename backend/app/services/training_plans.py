@@ -18,6 +18,8 @@ from zoneinfo import ZoneInfo
 from app.core.errors import AppError, ErrorCode
 from app.domain.constants import (
     PLAN_DURATION_DAYS,
+    PLAN_START_FUTURE_DAYS,
+    PLAN_START_PAST_DAYS,
     SWAP_ABOVE_LEVEL,
     SWAP_ALREADY_IN_SESSION,
     SWAP_EXCLUDED_BY_INJURY,
@@ -340,6 +342,25 @@ def missing_fields(names: Sequence[str], message: str) -> AppError:
     return AppError(422, ErrorCode.VALIDATION_ERROR, message, details)
 
 
+def plan_start(start: date | None, timezone: str, now: datetime) -> date:
+    """4.8: the given start or today in the user's time zone; a given start outside the
+    accepted range is 422 (questions.md [B-11, B-12] accept-start-date)."""
+    today = now.astimezone(ZoneInfo(timezone)).date()
+    if start is None:
+        return today
+    first = today - timedelta(PLAN_START_PAST_DAYS)
+    last = today + timedelta(PLAN_START_FUTURE_DAYS)
+    if not first <= start <= last:
+        message = f"Start date must be from {first} to {last}"
+        raise AppError(
+            422,
+            ErrorCode.VALIDATION_ERROR,
+            "Request validation failed",
+            [{"field": "body.start_date", "code": "invalid_value", "message": message}],
+        )
+    return start
+
+
 def _days(n: int) -> str:
     return f"{n} day" if n == 1 else f"{n} days"
 
@@ -409,6 +430,7 @@ class TrainingPlanService:
     ) -> PlanView:
         """4.8: only a draft; archives the active plan; end = start + 56 days. A session
         without exercises is 422 `empty_plan` (13.1)."""
+        start = plan_start(start, timezone, now)
         async with self._unit_of_work() as store:
             await store.lock_user(user_id)
             plan = await store.get_plan(user_id, plan_id)
@@ -433,7 +455,6 @@ class TrainingPlanService:
                         for i in empty
                     ],
                 )
-            start = start or now.astimezone(ZoneInfo(timezone)).date()
             await store.activate(user_id, plan_id, start, start + timedelta(PLAN_DURATION_DAYS))
             return await store.get_plan(user_id, plan_id)
 
