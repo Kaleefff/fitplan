@@ -94,7 +94,7 @@ export function OneOffDialog({ item, onAdd, onSavedAsFood, onRemove, onClose }: 
             onPress={add}
             loading={busy}
           />
-          {onRemove ? <Button title="Remove" variant="danger" onPress={onRemove} disabled={busy} /> : null}
+          {onRemove ? <Button title="Remove from meal" variant="danger" onPress={onRemove} disabled={busy} /> : null}
           <Button title="Cancel" variant="ghost" onPress={onClose} disabled={busy} />
         </View>
       }>

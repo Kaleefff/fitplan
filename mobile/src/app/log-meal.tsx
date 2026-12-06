@@ -139,7 +139,7 @@ function GramsDialog({
       footer={
         <View style={{ gap: spacing.sm, marginTop: spacing.md }}>
           <Button title="Save grams" onPress={save} />
-          <Button title="Remove" variant="danger" onPress={onRemove} />
+          <Button title="Remove from meal" variant="danger" onPress={onRemove} />
           <Button title="Cancel" variant="ghost" onPress={onClose} />
         </View>
       }>
@@ -276,10 +276,15 @@ export default function LogMealScreen() {
 
   return (
     <Screen>
-      <AppText color="textMuted">{date === today ? 'Today' : formatDayAndDate(date)}</AppText>
+      <AppText color="textMuted">Logging for {date === today ? 'today' : formatDayAndDate(date)}</AppText>
 
       <Card style={{ gap: spacing.md }}>
         <AppText variant="title">From your diet plan</AppText>
+        {planned.status === 'ready' && planned.meals.length > 0 ? (
+          <AppText variant="caption" color="textMuted">
+            Tap a planned meal to fill in its foods. Tap it again to clear them.
+          </AppText>
+        ) : null}
         {planned.status === 'loading' ? <ActivityIndicator accessibilityLabel="Loading your planned meals" /> : null}
         {planned.status === 'error' ? (
           <>
@@ -303,6 +308,9 @@ export default function LogMealScreen() {
             ))}
           </View>
         ) : null}
+        {planned.status === 'ready' && plannedMealId !== null && planned.logged.has(plannedMealId) ? (
+          <FormMessage message="This meal is already logged for this day. Saving logs it a second time." tone="info" />
+        ) : null}
       </Card>
 
       <Card style={{ gap: spacing.md }}>
@@ -315,7 +323,13 @@ export default function LogMealScreen() {
             <AppText color="kcal">about {kcal} kcal</AppText>
           ) : null}
         </View>
-        {items.length + oneOffs.length === 0 ? <AppText color="textMuted">No foods yet.</AppText> : null}
+        {items.length + oneOffs.length === 0 ? (
+          <AppText color="textMuted">
+            {planned.status === 'ready' && planned.meals.length > 0
+              ? 'No foods yet. Pick a planned meal above or add a food.'
+              : 'No foods yet.'}
+          </AppText>
+        ) : null}
         {items.map((item, index) => (
           <ItemRow key={item.food_item_id} item={item} onPress={() => setEditing(index)} />
         ))}
