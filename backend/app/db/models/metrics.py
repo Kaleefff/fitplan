@@ -58,7 +58,7 @@ class BodyMetrics(Base):
     bicep: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
     hip: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
     calf: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
-    fat_percentage: Mapped[Decimal | None] = mapped_column(Numeric(4, 2))
+    fat_percentage: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
     recorded_at: Mapped[datetime] = mapped_column(TIMESTAMPTZ, server_default=NOW)
     client_uuid: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), server_default=text("gen_random_uuid()")

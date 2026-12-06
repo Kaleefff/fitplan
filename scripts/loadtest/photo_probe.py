@@ -2,7 +2,7 @@
 
 Runs in its own container (service photo-probe of docker-compose.loadtest.yml, NET_ADMIN)
 and shapes that container's eth0 with tc netem, egress only (the upload; the JSON answer
-is small). Profiles (questions.md [T-04] 4g-profile):
+is small). Profiles (decisions.md D32):
 
     unshaped   no shaping ("Wi-Fi / unshaped")
     4g         2 Mbit/s, 100 ms delay (about 100 ms RTT): the project default

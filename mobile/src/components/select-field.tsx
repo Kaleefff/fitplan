@@ -42,7 +42,7 @@ export function SelectField<T extends string | number>({
           styles.box,
           {
             backgroundColor: colors.surface,
-            borderColor: error ? colors.danger : colors.border,
+            borderColor: error ? colors.danger : colors.outline,
             borderRadius: radius.md,
             paddingHorizontal: spacing.md,
             opacity: pressed ? 0.7 : 1,

@@ -41,6 +41,13 @@ from app.db.models import (
     NutritionLogFoodItem,
 )
 from app.db.repositories.library import FoodRow, food_rows
+from app.domain.constants import (
+    OWN_FOOD_ACTIVE_MAX,
+    OWN_FOOD_DEFAULT_PORTION_G,
+    OWN_FOOD_MAX_PORTION_G,
+    OWN_FOOD_MIN_PORTION_G,
+    OWN_FOOD_PORTION_STEP_G,
+)
 
 # The NO ACTION foreign keys to food_item.id, deferred by migration 0009 (D29).
 FOOD_REFERENCES = (
@@ -48,13 +55,6 @@ FOOD_REFERENCES = (
     "nutrition_log_food_item_food_item_id_fkey",
 )
 CUSTOM_NAME_INDEX = "ux_food_item_custom_name"
-CUSTOM_FOOD_LIMIT = 500  # active own foods per user (algorithms.md 0)
-
-# algorithms.md 13.4: the fields an own food always has
-DEFAULT_PORTION_G = Decimal(100)
-MIN_PORTION_G = Decimal(1)
-MAX_PORTION_G = Decimal(2000)
-PORTION_STEP_G = Decimal(1)
 
 # Fields an update may change; `serving_g` sets `default_portion_g`. Never `id`,
 # `user_id`, the 13.4 fields or `is_active`.
@@ -102,7 +102,7 @@ class CustomFoodIn:
 
 
 def _portion(serving_g: Decimal | None) -> Decimal:
-    return DEFAULT_PORTION_G if serving_g is None else serving_g
+    return OWN_FOOD_DEFAULT_PORTION_G if serving_g is None else serving_g
 
 
 class _Rejected(Exception):
@@ -154,7 +154,7 @@ class SqlCustomFoodRepository:
                 )
                 if owner is None:
                     raise _Rejected(FoodWriteError.NOT_FOUND)
-                if await CustomFoodChecks(session).active_count(user_id) >= CUSTOM_FOOD_LIMIT:
+                if await CustomFoodChecks(session).active_count(user_id) >= OWN_FOOD_ACTIVE_MAX:
                     raise _Rejected(FoodWriteError.LIMIT_REACHED)
                 _check_flags(food.is_vegetarian, food.is_vegan)
                 await _check_allergens(session, food.allergen_ids)
@@ -171,9 +171,9 @@ class SqlCustomFoodRepository:
                     is_vegetarian=food.is_vegetarian,
                     is_vegan=food.is_vegan,
                     default_portion_g=_portion(food.serving_g),
-                    min_portion_g=MIN_PORTION_G,
-                    max_portion_g=MAX_PORTION_G,
-                    portion_step_g=PORTION_STEP_G,
+                    min_portion_g=OWN_FOOD_MIN_PORTION_G,
+                    max_portion_g=OWN_FOOD_MAX_PORTION_G,
+                    portion_step_g=OWN_FOOD_PORTION_STEP_G,
                     recognition_label=None,
                 )
                 session.add(row)

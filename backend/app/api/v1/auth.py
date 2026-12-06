@@ -6,6 +6,7 @@ from pydantic import AfterValidator, BaseModel, EmailStr, StringConstraints
 
 from app.api.deps import (
     CurrentUser,
+    NoNul,
     auth_rate_limit,
     get_auth_service,
     get_current_user,
@@ -34,9 +35,13 @@ def _password_ok(password: str) -> str:
     return password
 
 
-Email = Annotated[EmailStr, AfterValidator(_email_fits)]
+# api-rules.md "Auth and account": lowercased as a whole; EmailStr lowercases the domain only
+LowerEmail = Annotated[EmailStr, AfterValidator(str.lower)]
+Email = Annotated[LowerEmail, AfterValidator(_email_fits)]
 NewPassword = Annotated[str, AfterValidator(_password_ok)]
-PersonName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+PersonName = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100), NoNul
+]
 
 
 class RegisterRequest(BaseModel):
@@ -47,7 +52,7 @@ class RegisterRequest(BaseModel):
 
 
 class LoginRequest(BaseModel):
-    email: EmailStr
+    email: LowerEmail
     password: str
 
 
@@ -132,7 +137,7 @@ async def logout(
 
 
 class ForgotPasswordRequest(BaseModel):
-    email: EmailStr
+    email: LowerEmail
 
 
 class ResetPasswordRequest(BaseModel):
@@ -167,6 +172,8 @@ async def forgot_password(
     summary="Set a new password with a reset token (FR-U3)",
     status_code=204,
     response_class=Response,
+    dependencies=[Depends(auth_rate_limit)],
+    responses={429: _error("Too many requests")},
 )
 async def reset_password(
     body: ResetPasswordRequest,

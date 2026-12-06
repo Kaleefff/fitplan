@@ -44,7 +44,6 @@ export function OfflineBanner() {
         padding: spacing.md,
         borderRadius: radius.md,
         borderWidth: 1,
-        borderLeftWidth: 4,
         borderColor: offline ? colors.warning : colors.primary,
         backgroundColor: colors.surface,
       }}>

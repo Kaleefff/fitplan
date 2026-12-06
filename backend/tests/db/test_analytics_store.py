@@ -194,7 +194,7 @@ def _profile(user: int, target) -> None:
 
 async def _record_days(analytics: SqlAnalyticsUnitOfWork, user: int) -> int:
     async with analytics() as store:
-        return await store.record_days(user)
+        return await store.record_days(user, TODAY)
 
 
 async def _data(
@@ -258,6 +258,27 @@ async def test_six_days_over_three_tables_are_insufficient_and_a_seventh_is_enou
 
     days = await _record_days(analytics, ann)
     assert (days, enough_history(days)) == (7, True)  # days 0-6 = 7 >= 7
+
+
+@pytest.mark.parametrize("ahead", ["weigh_in", "workout", "nutrition_log"])
+async def test_a_record_dated_tomorrow_does_not_count_toward_the_seven_days(analytics, ahead):
+    # algorithms.md 8 (FR-R5): only dates up to today in the user's time zone count, since
+    # every window ends today; records may be dated tomorrow (api-rules.md "Dates")
+    ann = _user("ann@example.com")
+    for n in range(6):  # days 0-5
+        _weigh_in(ann, day(n), 80)
+    add = {
+        "weigh_in": lambda: _weigh_in(ann, day(-1), 80),
+        "workout": lambda: _workout(ann, day(-1)),
+        "nutrition_log": lambda: _kcal(ann, day(-1), 2000),
+    }
+    add[ahead]()  # tomorrow
+
+    async with analytics() as store:
+        days = await store.record_days(ann, TODAY)
+        days_from_tomorrow = await store.record_days(ann, day(-1))
+    assert (days, enough_history(days)) == (6, False)
+    assert days_from_tomorrow == 7  # the same row counts once its day has come
 
 
 # ------------------------------------------------------------------ c) data(): rows
@@ -398,7 +419,7 @@ async def test_a_hand_computed_month_through_the_domain_summary(analytics):
     _kcal(ann, TODAY, 800)
 
     async with analytics() as store:
-        record_days = await store.record_days(ann)
+        record_days = await store.record_days(ann, TODAY)
         data = await store.data(ann, *window("month", TODAY))
     s = summary("month", TODAY, record_days, data)
 

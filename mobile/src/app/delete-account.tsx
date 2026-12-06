@@ -56,7 +56,7 @@ export default function DeleteAccountScreen() {
 
   return (
     <Screen>
-      <Card style={{ borderColor: colors.danger, borderLeftWidth: 4 }}>
+      <Card style={{ borderColor: colors.danger }}>
         <View style={[styles.row, { gap: spacing.sm }]}>
           <Ionicons name="warning-outline" size={24} color={colors.danger} />
           <AppText variant="title" style={styles.fill}>

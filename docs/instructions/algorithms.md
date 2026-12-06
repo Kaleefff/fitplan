@@ -61,7 +61,7 @@ Seeded groups and region (region sets the progression step): chest, back, should
 
 **4.2 Eligible exercise.** `difficulty_level ≤ experience_level` (beginner < intermediate < advanced); `equipment ≤ user equipment` (none < home < gym); not excluded by 4.3. Tiers: pull-up bar, bench, dumbbells and bands are `home`; chair, wall and towel are `none`.
 
-**4.3 Injuries.** For each active injury an exercise is excluded when (1) it is listed in `injury_type_excluded_exercise` for the injury type, (2) its primary group is the injury's `affected_muscle_group_id`, or (3) severity is moderate or severe and the affected group is one of its secondary groups. A severe injury also skips every main group of the affected group's region (3: upper, lower or core), reason `injury`. A main group left with no exercise only because of injuries is skipped: stored in `training_plan.skipped_muscle_group_ids`, returned as `skipped_groups` with reason `injury`. Required groups = main groups − skipped.
+**4.3 Injuries.** For each active injury an exercise is excluded when (1) it is listed in `injury_type_excluded_exercise` for the injury type, (2) its primary group is the injury's `affected_muscle_group_id`, or (3) severity is moderate or severe and the affected group is one of its secondary groups. A severe injury also skips every main group of the affected group's region (3: upper, lower or core), reason `injury`. A main group left with no exercise only because of injuries is skipped: stored in `training_plan.skipped_muscle_group_ids`, returned as `skipped_muscle_groups` with reason `injury`. Required groups = main groups − skipped. A custom exercise (D26) has no `injury_type_excluded_exercise` rows, so only (2) and (3) apply to it, in alternatives and eligibility alike; there is no extra rule.
 
 **4.4 Not enough exercises (FR-P3).** If a required group has no eligible exercise because of level or equipment, return 422 `insufficient_exercises`, store nothing, keep the previous draft. `details`: one `{field: "muscle_group", code: "no_eligible_exercise", muscle_group}` per empty group, then `{code: "change_equipment", equipment}` (lowest higher tier covering every required group) and `{code: "change_goal", goals: [...]}` (goals fully covered with current settings) when they exist. If every group is skipped for injuries, the same 422 without suggestions.
 
@@ -94,7 +94,7 @@ Upper = chest, back, shoulders, biceps, triceps; Lower = quadriceps, hamstrings,
 
 Beginners: one set fewer (min 2). `estimated_duration` = `600 s + Σ sets × (45 s + rest)`, rounded up to 5 min.
 
-**4.8 Lifecycle (FR-P7).** Generate creates a `draft` (replaces the previous draft) named `"<Goal>, <n> day(s) per week"`. Accept: only a draft (else 409); sets `active`, `start_date` (given or today), `end_date`; archives the old active plan. Regenerate = generate again.
+**4.8 Lifecycle (FR-P7).** Generate creates a `draft` (replaces the previous draft) named `"<Goal>, <n> day(s) per week"`. Accept: only a draft (else 409); sets `active`, `start_date` (given or today in the user's time zone), `end_date`; a given `start_date` must lie from today − 56 days to today + 365 days (`PLAN_START_PAST_DAYS`, `PLAN_START_FUTURE_DAYS`), else 422 `validation_error` at `body.start_date` with code `invalid_value`, checked before the plan is looked up (the same for diet plans); archives the old active plan. Regenerate = generate again.
 
 **4.9 Swap (FR-A1).** Alternatives: eligible exercises (4.2, 4.3) with the same primary group, not the current one and not already in the session, ordered compound first, then name. With `session_exercise_id` the plan's level and equipment snapshot is used (the same check as the swap); without it the profile (no profile: no level or equipment limit, injuries still apply). A swap keeps sets, reps, rest and weight and stores `original_exercise_id`; swapping back clears it. A `session_exercise_id` of another user, or one holding a different exercise than `exercise_id`, is 404. Rejected with 422 `invalid_swap`, `details[].code` one of `unknown_exercise`, `same_exercise`, `other_muscle_group`, `already_in_session`, `above_level`, `needs_equipment`, `excluded_by_injury`. Archived plans cannot be changed (409); their alternatives are still listed.
 
@@ -154,14 +154,15 @@ e1RM: 100 × 1 = 100; 100 × 5 = 116.67; 60 × 10 = 80.0.
 
 - Workouts % = workouts done in the part of the period the active plan covers ÷ (sessions per week × covered days / 7) × 100; null without an active plan.
 - Diet % = days from the active diet plan's start whose logged kcal are within ±10 % (inclusive) of the target ÷ days × 100; days without logs fail.
+- Analytics windows (they end today) use the active plans. A report uses, for each day of its period, the plan in force that day: among the user's active and archived plans with `start_date` <= day <= `end_date`, the one with the latest `start_date` (the later created on a tie; archiving keeps the original `end_date`, so an archived plan overlaps its successor). Workouts % then divides by Σ sessions per week × days under that plan / 7 (also the report's `training_sessions_planned`), and Diet % checks each day against the target of its plan; with one plan both equal the rules above. A day under no plan is not covered.
 
 ## 8. Analytics (FR-R1, R3, R5)
 
 Windows in the user's time zone: `week` = today − 6 to today, `month` 30 days, `3months` 90 days. Report periods: Monday–Sunday = weekly, calendar month = monthly, else custom (max 366 days, not after today).
 
-Metrics: weight change = last − first weigh-in (null with < 2); total workouts and average per week (total ÷ days/7); average calories over days with a log; tonnage = Σ reps × weight of completed sets with weight > 0; key lifts = three exercises with most workouts (then sets), first and best e1RM of sets with 1–12 reps; first = the best e1RM on the earliest day in the window on which the exercise has such a set. Chart series: weight per weigh-in, tonnage per workout day, calories per logged day, workouts per week, and `workout_compliance` and `diet_compliance` per ISO week (dated Monday): Workouts % and Diet % of section 7 over the days of that week inside the window, null where section 7 gives null.
+Metrics: weight change = last − first weigh-in (null with < 2); total workouts and average per week (total ÷ days/7); average calories over days with a log; tonnage = Σ reps × weight of completed sets with weight > 0; key lifts = three exercises with most workouts (then most sets, counting every logged set: incomplete, 0 kg and over-12-rep sets included), first and best e1RM of completed sets with weight > 0 and 1–12 reps; an exercise without such a set has no e1RM and is skipped, so the next one takes its place; first = the best e1RM on the earliest day in the window on which the exercise has such a set. Chart series: weight per weigh-in, tonnage per workout day, calories per logged day, workouts per week, and `workout_compliance` and `diet_compliance` per ISO week (dated Monday): Workouts % and Diet % of section 7 over the days of that week inside the window, null where section 7 gives null.
 
-Minimum data (FR-R5): at least 7 distinct days with any record over the whole history, else `status: "insufficient_data"` and no series. A window without data gives null metrics and `key_lifts: []`.
+Minimum data (FR-R5): at least 7 distinct days with any record over the whole history up to today in the user's time zone (a record dated tomorrow counts from tomorrow on), else `status: "insufficient_data"` and no series. A window without data gives null metrics and `key_lifts: []`, except compliance, which is still section 7: 0 % under a plan that covers the window, null without one.
 
 ## 9. Goal prediction (FR-R4)
 
@@ -183,10 +184,12 @@ Scenarios (tests use hand-computed fixtures with these outcomes; today 2026-10-1
 ## 10. Meal suggestions (FR-N5)
 
 `remaining` = targets of the active diet plan − today's logs. Remaining kcal < 100: no suggestions, `target_reached`. Otherwise:
-1. Candidates: today's planned meals not yet logged (a log with that `planned_meal_id`) whose foods are all still allowed (5.2), plus every eligible food at a scaled portion. In a meal of an own plan (`source` custom, 13.2) a food counts as allowed while it is active and has no allergen of the user, database and own foods alike. Single-food candidates are database foods only (D29).
-2. Single food grams = clamp(`ideal_kcal` ÷ kcal per g, min, max) rounded to the step, `ideal_kcal = min(remaining kcal, 0.35 × daily target)`.
+1. Candidates: today's planned meals not yet logged (a log with that `planned_meal_id`) whose foods are all still allowed (5.2), plus every eligible food at a scaled portion. In a meal of an own plan (`source` custom, 13.2) a food counts as allowed while it is active and has no allergen of the user, database and own foods alike. Single-food candidates are database foods only (D29). A single food must fit at least one meal type of the active plan's slots (5.1), so a 3-meal plan never suggests a snack-only food.
+2. Single food grams = clamp(`ideal_kcal` ÷ kcal per g, min, max) rounded to the step, `ideal_kcal = min(remaining kcal, 0.35 × daily target)`. A food with 0 kcal gets its largest portion (the limit of the formula).
 3. Drop candidates above `remaining kcal × 1.05`.
-4. Score `Σ ((c_j − ideal_j) / ideal_j)²` over protein, fat, carbs (ideal = remaining macros scaled to `ideal_kcal`); best 5. `remaining` in the answer is shown as at least 0.
+4. Score `Σ ((c_j − ideal_j) / ideal_j)²` over protein, fat, carbs (ideal = remaining macros scaled to `ideal_kcal`); a macro whose ideal is 0 or less is left out of the score. Best 5; equal scores: planned meals first, then by meal or food id. `remaining` in the answer is shown as at least 0.
+
+A planned meal is suggested with `name` = "<Meal type>: <food names>" (for example "Lunch: Chicken breast, Rice"), `grams` = the sum of its item grams and `nutrition` = its stored planned kcal and macros.
 
 ## 11. Recognition (FR-N1–N4)
 

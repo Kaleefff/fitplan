@@ -32,6 +32,16 @@ class UserRepository(Protocol):
     async def delete(self, user_id: int) -> None: ...
 
 
+def email_taken(field: str) -> AppError:
+    """409 of register and email change; `field` is the request field of the email."""
+    return AppError(
+        409,
+        ErrorCode.CONFLICT,
+        "Email is already registered",
+        [{"field": field, "code": "taken", "message": "Email is already registered"}],
+    )
+
+
 @lru_cache
 def _dummy_hash(rounds: int) -> str:
     # an unknown email still costs one bcrypt check, so timing does not reveal accounts
@@ -45,6 +55,11 @@ class AuthService:
         self._tokens = tokens
 
     async def register(self, *, email: str, password: str, name: str, surname: str) -> TokenPair:
+        # A taken email is answered before the INSERT: a unique violation would make
+        # PostgreSQL log the email in its error DETAIL (H2). The catch below stays for a
+        # registration of the same email between the lookup and the INSERT.
+        if await self._users.get_by_email(email) is not None:
+            raise email_taken("body.email")
         # bcrypt is slow on purpose; keep it off the event loop
         password_hash = await to_thread.run_sync(
             hash_password, password, self._settings.bcrypt_rounds
@@ -54,18 +69,7 @@ class AuthService:
                 email=email, password_hash=password_hash, name=name, surname=surname
             )
         except EmailTakenError:
-            raise AppError(
-                409,
-                ErrorCode.CONFLICT,
-                "Email is already registered",
-                [
-                    {
-                        "field": "body.email",
-                        "code": "taken",
-                        "message": "Email is already registered",
-                    }
-                ],
-            ) from None
+            raise email_taken("body.email") from None
         return await self._tokens.issue_pair(user.id)
 
     async def login(self, *, email: str, password: str) -> TokenPair:

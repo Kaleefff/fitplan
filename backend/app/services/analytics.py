@@ -14,9 +14,17 @@ from app.domain.prediction import GoalPrediction, predict_goal
 
 
 class AnalyticsStore(Protocol):
-    async def record_days(self, user_id: int) -> int: ...
+    async def record_days(self, user_id: int, today: date) -> int:
+        """Distinct days up to `today` (the user's time zone) with any live record."""
+        ...
 
     async def data(self, user_id: int, start: date, end: date) -> analytics.AnalyticsData: ...
+
+    async def plans_in_period(
+        self, user_id: int, start: date, end: date
+    ) -> tuple[list[analytics.ActivePlan], list[analytics.ActivePlan]]:
+        """Training and diet plans, active or archived, overlapping start..end, by start."""
+        ...
 
     async def target_weight(self, user_id: int) -> Decimal | None: ...
 
@@ -38,16 +46,17 @@ class AnalyticsService:
         today = today_in(timezone, now)
         start, end = analytics.window(period, today)
         async with self._unit_of_work() as store:
-            record_days = await store.record_days(user_id)
+            record_days = await store.record_days(user_id, today)
             data = await store.data(user_id, start, end)
         return analytics.summary(period, today, record_days, data)
 
     async def chart(
         self, user_id: int, metric: str, period: str, timezone: str, now: datetime
     ) -> tuple[str, list[tuple[date, float | None]]]:
-        start, end = analytics.window(period, today_in(timezone, now))
+        today = today_in(timezone, now)
+        start, end = analytics.window(period, today)
         async with self._unit_of_work() as store:
-            if not analytics.enough_history(await store.record_days(user_id)):
+            if not analytics.enough_history(await store.record_days(user_id, today)):
                 return "insufficient_data", []
             data = await store.data(user_id, start, end)
         return "ok", analytics.series(metric, data, start, end)

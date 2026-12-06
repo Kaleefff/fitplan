@@ -32,7 +32,7 @@ function Chip({ label, hint, selected, onPress, multiple }: ChipProps) {
         styles.chip,
         {
           backgroundColor: selected ? colors.primary : colors.surface,
-          borderColor: selected ? colors.primary : colors.border,
+          borderColor: selected ? colors.primary : colors.outline,
           borderRadius: radius.md,
           paddingHorizontal: spacing.md,
           opacity: pressed ? 0.7 : 1,

@@ -89,6 +89,9 @@ RECOGNITION_EXPIRY_HOURS = 6
 RECOGNITION_CANDIDATES = 3  # K: the label plus at most 2 alternatives
 RECOGNITION_LOW_CONFIDENCE = 0.30  # low_confidence when confidence < this value
 PLAN_DURATION_DAYS = 56
+# accepted start_date: today - past .. today + future (algorithms.md 4.8); a plan
+# started PLAN_DURATION_DAYS ago ends today
+PLAN_START_PAST_DAYS, PLAN_START_FUTURE_DAYS = PLAN_DURATION_DAYS, 365
 WEIGHT_STEP_KG = Decimal("2.5")
 
 # "Own plans" (FR-P11, P12, P16; 13)
@@ -110,10 +113,15 @@ MACROS_MISMATCH_SHARE = Decimal("0.10")  # |4P + 4C + 9F - kcal| <= max(10 % of 
 MACROS_MISMATCH_MIN_KCAL = Decimal("50")
 
 # "Own foods" (FR-P13; 13.4): per 100 g
+OWN_FOOD_ACTIVE_MAX = 500  # active own foods per user
 OWN_FOOD_NAME_MAX = 150
 OWN_FOOD_KCAL_MAX = Decimal("900")
 OWN_FOOD_MACRO_G_MAX = Decimal("100")  # protein, fat and carbs each, and their sum
 OWN_FOOD_SERVING_G_MIN, OWN_FOOD_SERVING_G_MAX = Decimal("1"), Decimal("2000")
+# 13.4: the portion fields every own food gets (the default is `serving_g` when sent)
+OWN_FOOD_DEFAULT_PORTION_G = Decimal("100")
+OWN_FOOD_MIN_PORTION_G, OWN_FOOD_MAX_PORTION_G = Decimal("1"), Decimal("2000")
+OWN_FOOD_PORTION_STEP_G = Decimal("1")
 
 # "One-off items" (FR-P14; 13.5): the eaten amount
 ONE_OFF_ITEMS_MAX = 20  # per log
