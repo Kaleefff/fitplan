@@ -92,12 +92,12 @@ function SetRow({ name, number, set, errors, onChange }: SetRowProps) {
             styles.done,
             {
               borderRadius: radius.md,
-              borderColor: set.done ? colors.success : colors.border,
+              borderColor: set.done ? colors.success : colors.outline,
               backgroundColor: set.done ? colors.success : colors.surface,
               opacity: pressed ? 0.7 : 1,
             },
           ]}>
-          <Ionicons name="checkmark" size={24} color={set.done ? colors.onPrimary : colors.textMuted} />
+          {set.done ? <Ionicons name="checkmark" size={24} color={colors.onPrimary} /> : null}
         </Pressable>
       </View>
     </View>
