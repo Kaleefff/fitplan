@@ -18,6 +18,7 @@ jest.mock('expo-router', () => {
     router: { push: jest.fn(), replace: jest.fn(), back: jest.fn() },
     useLocalSearchParams: () => ({ id: '1' }),
     useFocusEffect: (effect: () => void) => mockUseEffect(effect, []),
+    usePreventRemove: jest.fn(),
   };
 });
 jest.mock('expo-crypto', () => ({ randomUUID: () => '1b4e28ba-2fa1-11d2-883f-0016d3cca427' }));
