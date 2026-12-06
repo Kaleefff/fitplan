@@ -2,7 +2,7 @@
 
 The app proposes the reminders and saves the whole list with PUT; the server creates
 none and never converts `time_of_day` (wall-clock time). Notifications are listed when
-due, newest first (questions.md, D-03: proposed default).
+due, newest first (api-rules.md "Reports and notifications").
 """
 
 from collections.abc import Callable

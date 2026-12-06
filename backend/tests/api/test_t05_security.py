@@ -151,6 +151,31 @@ def test_password_reset_does_not_reveal_whether_an_email_exists(api):
     assert known.content == unknown.content
 
 
+def test_password_reset_is_rate_limited(api):
+    body = {"token": "made-up", "new_password": "newsecret123"}
+    for _ in range(10):
+        assert api.post("/api/v1/auth/password/reset", json=body).status_code == 422
+
+    response = api.post("/api/v1/auth/password/reset", json=body)
+
+    assert response.status_code == 429
+    assert response.json()["code"] == "rate_limited"
+
+
+def test_a_made_up_reset_token_costs_no_password_hash(api, monkeypatch):
+    def no_hash(*_: object) -> str:
+        raise AssertionError("hashed before the token was checked")
+
+    monkeypatch.setattr("app.services.password_reset.hash_password", no_hash)
+
+    response = api.post(
+        "/api/v1/auth/password/reset", json={"token": "made-up", "new_password": "newsecret123"}
+    )
+
+    assert response.status_code == 422
+    assert response.json()["details"][0]["code"] == "invalid_token"
+
+
 # ---------------------------------------------------------------- upload abuse
 
 
@@ -251,6 +276,47 @@ def test_injection_in_the_login_email_is_rejected_not_executed(api, email):
 
     assert response.status_code in (401, 422), response.text
     assert response.json()["code"] in ("invalid_credentials", "validation_error")
+
+
+NUL = "a\x00b"
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "request_args", "field"),
+    [
+        ("post", "/auth/register", {"json": {"name": NUL}}, "body.name"),
+        ("patch", "/users/me", {"json": {"surname": NUL}}, "body.surname"),
+        ("get", "/exercises", {"params": {"q": NUL}}, "query.q"),
+        ("get", "/foods", {"params": {"q": NUL}}, "query.q"),
+        ("post", "/exercises", {"json": {"name": NUL}}, "body.name"),
+        ("post", "/exercises", {"json": {"instruction": NUL}}, "body.instruction"),
+        ("post", "/foods", {"json": {"name": NUL}}, "body.name"),
+        ("post", "/training-plans", {"json": {"plan_name": NUL}}, "body.plan_name"),
+        ("post", "/diet-plans", {"json": {"name": NUL}}, "body.name"),
+        (
+            "post",
+            "/diet-plans/generate",
+            {"json": {"meals_per_day": 3, "dietary_restrictions": NUL}},
+            "body.dietary_restrictions",
+        ),
+        ("put", "/reminders", {"json": [{"message": NUL}]}, "body.0.message"),
+        (
+            "post",
+            "/nutrition-logs",
+            {"json": {"custom_items": [{"name": NUL}]}},
+            "body.custom_items.0.name",
+        ),
+    ],
+)
+def test_a_nul_in_free_text_is_422_at_the_field(api, method, path, request_args, field):
+    # PostgreSQL text cannot hold NUL: refused before it reaches psycopg (api-rules.md)
+    token = create_access_token(1, TEST_JWT_SECRET, timedelta(minutes=15), datetime.now(UTC))
+
+    response = getattr(api, method)(f"/api/v1{path}", headers=_bearer(token), **request_args)
+
+    assert response.status_code == 422, response.text
+    details = {(d["field"], d["code"]) for d in response.json()["details"]}
+    assert (field, "invalid_value") in details
 
 
 def test_a_mongo_operator_as_a_recognition_id_is_422(api):

@@ -23,9 +23,9 @@ cd fitplan
 cp .env.example .env
 ```
 
-Open `.env` and set your own passwords. Docker Compose reads only `.env`, never `.env.example`.
+Open `.env` and set your own passwords: the owner ones and the application role ones (`POSTGRES_APP_PASSWORD`, `MONGO_APP_PASSWORD`; see "Database roles" below). Docker Compose reads only `.env`, never `.env.example`.
 `.env` is in `.gitignore` and must never be committed. Check with `git check-ignore .env`; it should print `.env`.
-Set `JWT_SECRET` as well (the command is in the comment above it); without it login and registration fail.
+Set `JWT_SECRET` as well (the command is in the comment above it); without it, or with one shorter than 32 bytes, the backend does not start and its log names the variable.
 
 ## 3. Start the services and create the schema
 
@@ -81,6 +81,31 @@ Expected: `postgres` and `mongo` are `ok`. The Mailpit inbox (mails sent by the 
 | DBeaver (PostgreSQL)      | Host `localhost`, port `5432`, database `fitplan`, user and password from `.env` |
 | MongoDB Compass / mongosh | `mongodb://USER:PASSWORD@localhost:27017/?authSource=admin`                      |
 
+PostgreSQL, MongoDB and Mailpit listen on the loopback only (`127.0.0.1` and `::1`, M18), so connect from the machine that runs Docker. The backend port listens on every interface, because the phone on the LAN calls the API there.
+
+## Database roles
+
+Two logins per database (M1). The backend and the scheduler never log in as the owner:
+
+| Login | PostgreSQL | MongoDB | Used by |
+| --- | --- | --- | --- |
+| Owner (`POSTGRES_USER`, `MONGO_USER`) | superuser, owns the schema | root | Alembic, the seed loaders (`seed`, `demo_seed`, `load_seed`), `deletion_audit`, `query_review`, pytest, psql and DBeaver; in prod the `migrate` and `backup` services |
+| Application (`POSTGRES_APP_USER`, `MONGO_APP_USER`, default `fitplan_app`) | `SELECT`, `INSERT`, `UPDATE`, `DELETE` on the tables, `USAGE` on the sequences; cannot create, alter, drop or truncate | `readWrite` on `fitplan` only (stored in `admin`) | the `backend` and `scheduler` containers |
+
+Use another name and password for the application role than for the owner. A new volume gets the application role from `database/postgres-init/01_app_role.sh` and `database/mongo-init/02_app_user.js`; tables the migrations create later get its grants through `ALTER DEFAULT PRIVILEGES`. Nothing the backend or the scheduler runs needs more than that: a tool that changes the schema or reloads data runs from the host with the owner, never by widening the application role.
+
+One-time switch (M1), for volumes created before the roles. Add the four `*_APP_*` lines of `.env.example` to `.env` with your own passwords (until then `docker compose` stops with a message naming the variable), then:
+
+```bash
+docker compose up -d                  # recreates postgres and mongo with the new variables
+scripts/db_app_roles.sh               # creates the role and the user; safe to run again
+docker compose up -d --force-recreate backend scheduler
+```
+
+`scripts/db_app_roles.sh` runs the same init scripts in the running containers. Each run sets the passwords from `.env` again and changes nothing else, so it is also how a changed application password is applied. Check it with `docker exec fitplan-postgres psql -U fitplan -d fitplan -c "\du"`: `fitplan_app` has no attributes, the owner is `Superuser`. The production-like stack needs nothing by hand: `scripts/prod.sh up` runs the script itself.
+
+The four `*_APP_*` variables are required on purpose: a fallback to the owner would keep the backend a superuser without anyone noticing. The MongoDB init scripts name the database `fitplan` directly, as `MONGO_DB` does by default; a deployment with another `MONGO_DB` changes both scripts too. `01_app_role.sh` sets the password with `ALTER ROLE … PASSWORD`; PostgreSQL logs no statement that succeeds, and the statement only fails on a broken role name, in which case the default `log_min_error_statement` would log it with the password. That risk is accepted; the alternative would be to send a SCRAM hash computed by the script.
+
 ## Daily use
 
 | Command                                          | What it does                                                           |
@@ -123,10 +148,11 @@ The same services behind a TLS reverse proxy, with secrets outside the repositor
 What changes compared with dev:
 
 - Only the proxy (nginx) publishes a port: HTTPS on `HTTPS_PORT` (default 443). Nothing listens on plain HTTP. PostgreSQL, MongoDB, the backend, ai-service and Mailpit are reachable only inside the compose network.
-- The proxy allows TLS 1.2 and 1.3 only, sends HSTS once on every response, limits bodies to 10 MB (the backend still enforces 1 MiB and 9 MiB on the photo upload), and is the hard rate limit of the auth routes (`api-rules.md`): register, login, forgot password and `POST /users/me/{email,password,delete}`, 30 per minute per client IP with a burst of 10, then 429 `rate_limited` with `Retry-After: 60`. The app's own limit (10 per 60 s) normally answers first.
+- The proxy allows TLS 1.2 and 1.3 only, sends HSTS once on every response, limits bodies to 10 MB (the backend still enforces 1 MiB and 9 MiB on the photo upload), and is the hard rate limit of the auth routes (`api-rules.md`): register, login, forgot password, password reset and `POST /users/me/{email,password,delete}`, 30 per minute per client IP with a burst of 10, then 429 `rate_limited` with `Retry-After: 60`. The app's own limit (10 per 60 s) normally answers first.
 - The backend trusts `X-Forwarded-For` only from the proxy's fixed address (`FORWARDED_ALLOW_IPS`), so the rate limits see the client's IP. On Docker Desktop (Windows, macOS) every client on the host or the LAN reaches the proxy from Docker's gateway, so all of them share one IP in both limits; on a Linux host the real client IPs come through.
 - A one-shot `migrate` service applies the migrations and loads the reference data before the backend and the scheduler start, so a clean instance comes up complete.
-- Mailpit is an internal SMTP sink only; password reset mail is not delivered anywhere (`questions.md` [Z-01] smtp-prod).
+- Mailpit is an internal SMTP sink only; password reset mail is not delivered anywhere. That is accepted for the thesis demo. Mailpit keeps each reset mail (full email, first name, the reset link) until its container is recreated or 500 newer messages push it out; deleting the account does not remove it, and the link dies with the account. A real relay is set by changing `SMTP_HOST`/`SMTP_PORT` of the backend in `docker-compose.prod.yml` (a value in `prod.env` does not apply: the compose `environment` that points at `mailpit` wins over `env_file`); a relay that needs a login or STARTTLS also needs SMTP settings the backend does not have yet.
+- Logs: every service logs to json-file, 10 MB × 5 files, so the access logs that hold client IP addresses are bounded by size (about 50 MB per service), not by days. That is enough for the demo; a limit in days would need a log shipper and is out of scope.
 - A `backup` service writes a database dump and a photo archive every day.
 
 ### Prerequisites
@@ -146,9 +172,9 @@ fitplan-secrets/
     └── privkey.pem    private key
 ```
 
-Another place works too: `export FITPLAN_ENV_FILE=/path/to/prod.env`; `tls/` is always next to that file. Create `prod.env` from `.env.example` and set at least `POSTGRES_PASSWORD`, `MONGO_PASSWORD` and `JWT_SECRET` (for each: `python -c "import secrets; print(secrets.token_urlsafe(48))"`) and `GEMINI_API_KEY`. The Z-01 variables (`SITE_HOST`, `HTTPS_PORT`, `BACKUP_DIR`, `BACKUP_INTERVAL_HOURS`, `BACKUP_KEEP`) are described at the end of `.env.example`. The host and port lines of `.env.example` (`POSTGRES_HOST=localhost` and so on) may stay: compose sets the container addresses itself.
+Another place works too: `export FITPLAN_ENV_FILE=/path/to/prod.env`; `tls/` is always next to that file. Create `prod.env` from `.env.example` and set at least `POSTGRES_PASSWORD`, `MONGO_PASSWORD`, `POSTGRES_APP_PASSWORD`, `MONGO_APP_PASSWORD` and `JWT_SECRET` (for each: `python -c "import secrets; print(secrets.token_urlsafe(48))"`) and `GEMINI_API_KEY`. The Z-01 variables (`SITE_HOST`, `HTTPS_PORT`, `BACKUP_DIR`, `BACKUP_INTERVAL_HOURS`, `BACKUP_KEEP`) are described at the end of `.env.example`. The host and port lines of `.env.example` (`POSTGRES_HOST=localhost` and so on) may stay: compose sets the container addresses itself.
 
-`scripts/prod.sh up` runs `scripts/check_prod_env.sh` first. It stops with a message when the file is missing or inside the repository, `tls/` is incomplete, a database name, user or password is empty, a password is the placeholder `X`, or `JWT_SECRET` is shorter than 32 bytes; an empty `GEMINI_API_KEY` is only a warning (photo analysis then answers 503). It never prints a value. Keep a copy of the secrets folder somewhere safe: the backups do not contain it.
+`scripts/prod.sh up` runs `scripts/check_prod_env.sh` first. It stops with a message when the file is missing or inside the repository, `tls/` is incomplete, a database name, user or password is empty, a password is the placeholder `X`, an application role has the owner's name or password ("Database roles" above), or `JWT_SECRET` is shorter than 32 bytes; an empty `GEMINI_API_KEY` is only a warning (photo analysis then answers 503). It never prints a value. Keep a copy of the secrets folder somewhere safe: the backups do not contain it.
 
 ### Certificate
 
@@ -162,7 +188,7 @@ It writes a self-signed certificate (825 days, valid for `localhost`, `127.0.0.1
 
 | Command                                   | What it does                                                                         |
 | ----------------------------------------- | ------------------------------------------------------------------------------------ |
-| `scripts/prod.sh up`                      | Check the env file, build and start the stack                                        |
+| `scripts/prod.sh up`                      | Check the env file, start the databases, apply the application roles, build and start the stack |
 | `scripts/prod.sh ps`                      | Status; all services `healthy`, `migrate` `Exited (0)`, the scheduler without health |
 | `scripts/prod.sh logs [-f] [service]`     | Logs, e.g. `logs -f proxy`                                                           |
 | `scripts/prod.sh down`                    | Remove the containers; data is kept in the `fitplan-prod_*` volumes                  |
@@ -171,7 +197,7 @@ It writes a self-signed certificate (825 days, valid for `localhost`, `127.0.0.1
 | `scripts/prod.sh restore-test [dump]`     | Restore a backup into a throwaway database and compare it with the live data         |
 | `scripts/prod.sh compose <args>`          | Any other `docker compose` command on this stack                                     |
 
-Check it: `curl -sk https://localhost/api/v1/health` answers with `postgres` and `mongo` `ok`, and `curl http://localhost:8000/api/v1/health` cannot connect (while the dev stack is stopped). The demo users load with `scripts/prod.sh compose run --rm migrate python -m app.db.demo_seed`. The API documentation stays at `/api/v1/docs` (`questions.md` [Z-01] api-docs-prod).
+Check it: `curl -sk https://localhost/api/v1/health` answers with `postgres` and `mongo` `ok`, and `curl http://localhost:8000/api/v1/health` cannot connect (while the dev stack is stopped). The demo users load with `scripts/prod.sh compose run --rm migrate python -m app.db.demo_seed`. The API documentation stays at `/api/v1/docs` and `/api/v1/openapi.json` for the thesis demo; blocking them is one nginx `location` in `deploy/nginx/default.conf`.
 
 The phone reaches the stack at `https://<LAN IP>/api/v1`: set `EXPO_PUBLIC_API_URL=https://192.168.1.50/api/v1` in `mobile/.env` (the IP must be in the certificate, see above).
 
@@ -193,7 +219,7 @@ scripts/prod.sh backup
 scripts/prod.sh restore-test        # or: restore-test fitplan_<stamp>.dump, or a path to a dump
 ```
 
-It restores the dump into a throwaway `postgres:17` container (no network, no volume, removed afterwards) with `pg_restore --exit-on-error`, then compares it with the live database: the same `alembic_version`, the same tables, and the exact row count of every table; it also unpacks the photo archive and compares the file count with the live photos. It prints a table of the checks and ends with `restore test: PASS` (exit 0) or `FAIL` (exit 1). It compares with live data, so run it right after a backup while nobody changes data. It never writes to the live stack.
+It restores the dump into a throwaway `postgres:17` container (no network, no volume, removed afterwards) with `pg_restore --exit-on-error --no-privileges` (the throwaway server has no application role to grant to), then compares it with the live database: the same `alembic_version`, the same tables, and the exact row count of every table; it also unpacks the photo archive and compares the file count with the live photos. It prints a table of the checks and ends with `restore test: PASS` (exit 0) or `FAIL` (exit 1). It compares with live data, so run it right after a backup while nobody changes data. It never writes to the live stack.
 
 ### Restoring production from a backup
 
@@ -211,7 +237,9 @@ scripts/prod.sh compose run --rm --no-deps -T --entrypoint sh backend \
 scripts/prod.sh up
 ```
 
-`scripts/prod.sh up` runs the migrations again, which brings an older backup up to the current schema. Photos uploaded after the backup stay in the volume; the cleanup job removes the ones no row references. Then `scripts/prod.sh restore-test fitplan_<stamp>.dump` should pass.
+`scripts/prod.sh up` runs the migrations again, which brings an older backup up to the current schema, and applies the application roles again. Photos uploaded after the backup stay in the volume; the cleanup job removes the ones no row references. Then `scripts/prod.sh restore-test fitplan_<stamp>.dump` should pass.
+
+A restore brings back every account deleted after the backup's stamp, since nothing records deletions to replay them: delete those accounts again. A deleted user stays in the backups for up to 7 days (`BACKUP_KEEP=7`, one backup every 24 h).
 
 ## Git workflow
 

@@ -1529,7 +1529,7 @@ export interface components {
     schemas: {
         Error: {
             /** @enum {string} */
-            code: "validation_error" | "unauthorized" | "invalid_credentials" | "forbidden" | "not_found" | "method_not_allowed" | "conflict" | "rate_limited" | "payload_too_large" | "insufficient_exercises" | "insufficient_foods" | "invalid_swap" | "insufficient_data" | "ai_unavailable" | "internal_error";
+            code: "validation_error" | "unauthorized" | "invalid_credentials" | "forbidden" | "not_found" | "method_not_allowed" | "conflict" | "rate_limited" | "payload_too_large" | "insufficient_exercises" | "insufficient_foods" | "invalid_swap" | "insufficient_data" | "ai_unavailable" | "service_unavailable" | "internal_error";
             /** @description Human-readable, English */
             message: string;
             details: components["schemas"]["ErrorDetail"][];
@@ -2943,6 +2943,7 @@ export interface operations {
                 content?: never;
             };
             422: components["responses"]["ValidationError"];
+            429: components["responses"]["RateLimited"];
         };
     };
     signInWithGoogle: {

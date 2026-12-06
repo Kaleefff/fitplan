@@ -9,16 +9,18 @@ import pytest
 from fastapi import APIRouter, Request
 from fastapi.testclient import TestClient
 
-from app.core.config import Settings
+from app.core.middleware import CORS_METHODS
 from app.main import create_app
-from tests.conftest import FakeHealthChecker
+from tests.conftest import FakeHealthChecker, make_settings
 
 APP_ORIGIN = "http://localhost:8081"
 
 
 @pytest.fixture
 def hardened_client():
-    settings = Settings(cors_origins=[APP_ORIGIN], max_body_bytes=100, max_upload_body_bytes=200)
+    settings = make_settings(
+        cors_origins=[APP_ORIGIN], max_body_bytes=100, max_upload_body_bytes=200
+    )
     app = create_app(settings=settings, health_checker=FakeHealthChecker())
     router = APIRouter()
 
@@ -73,6 +75,19 @@ def test_cors_allows_a_configured_origin(hardened_client):
     )
     assert response.status_code == 200
     assert response.headers["Access-Control-Allow-Origin"] == APP_ORIGIN
+
+
+def test_cors_refuses_a_method_the_api_does_not_serve(hardened_client):
+    response = hardened_client.options(
+        "/api/v1/health",
+        headers={"Origin": APP_ORIGIN, "Access-Control-Request-Method": "TRACE"},
+    )
+    assert response.status_code == 400
+
+
+def test_cors_lists_exactly_the_methods_the_routes_serve(client):
+    served = {method.upper() for item in client.app.openapi()["paths"].values() for method in item}
+    assert set(CORS_METHODS) == served
 
 
 def test_cors_ignores_other_origins(hardened_client):

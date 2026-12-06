@@ -18,7 +18,7 @@ from app.api.deps import (
     get_user_repository,
 )
 from app.api.v1.nutrition_logs import MacrosOut, NutritionLogOut, _timezone
-from app.core.errors import VALIDATION_ERROR_RESPONSE, Error
+from app.core.errors import VALIDATION_ERROR_RESPONSE, AppError, Error, ErrorCode
 from app.db.repositories.meal_recognitions import MealRecognition, Nutrition, RecognisedItem
 from app.domain.constants import MealType
 from app.domain.rounding import round_half_up
@@ -121,9 +121,14 @@ class RecognitionOut(BaseModel):
 async def create_recognition(
     user: User,
     service: Service,
+    users: Users,
     photo: Annotated[UploadFile, File(description="JPEG, PNG or WebP, at most 8 MB")],
     meal_type: Annotated[MealType, Form()],
 ) -> RecognitionOut:
+    # api-rules.md "Recognition": an access token outlives a deleted account by up to
+    # 15 min, and nothing else stops this route from calling Gemini and storing a photo
+    if await users.get_by_id(user.id) is None:
+        raise AppError(401, ErrorCode.UNAUTHORIZED, "Unknown user")
     raw = await photo.read()
     return RecognitionOut.of(await service.create(user.id, meal_type, raw))
 

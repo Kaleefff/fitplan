@@ -35,7 +35,6 @@ from app.db.enums import (
     DietType,
     DifficultyLevel,
     EquipmentType,
-    InjurySeverity,
     MealType,
 )
 from app.db.models import (
@@ -51,8 +50,7 @@ from app.db.models import (
     UserAllergen,
     UserExcludedFood,
 )
-
-SEVERE_INJURY = (InjurySeverity.MODERATE, InjurySeverity.SEVERE)
+from app.domain.constants import SEVERE_INJURY
 
 
 @dataclass(frozen=True)
@@ -398,9 +396,9 @@ def excluded_by_injury(user_id: int) -> ColumnElement[bool]:
     or severe and the affected group is one of its secondary groups. Eligibility filters
     on it; a plan view selects it as `injury_warning` (algorithms.md 13.1).
 
-    TODO(questions.md [B-29] custom-exercise-injuries): a custom exercise has no
-    `injury_type_excluded_exercise` rows, so rule 1 never matches it; rules 2 and 3 work
-    on its muscle groups as for a library exercise, and no extra rule is added.
+    A custom exercise has no `injury_type_excluded_exercise` rows, so rule 1 never matches
+    it; rules 2 and 3 work on its muscle groups as for a library exercise, and no extra
+    rule is added (algorithms.md 4.3).
 
     The inner subqueries name `exercise` two levels down, where SQLAlchemy does not
     correlate on its own, hence `correlate(Exercise, Injury)`.

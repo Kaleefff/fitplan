@@ -5,8 +5,8 @@
 #
 # Fails (exit 1) when the file is missing or inside the repository, the TLS certificate or
 # key is missing next to it (tls/, scripts/gen_cert.sh), a database name, user or password
-# is unset, a password is the .env.example placeholder X, or JWT_SECRET is shorter than
-# 32 bytes. An empty GEMINI_API_KEY is only a warning. It prints variable names, never a
+# is unset, a password is the .env.example placeholder X, an application role (M1) has the
+# owner's name or password, or JWT_SECRET is shorter than 32 bytes. An empty GEMINI_API_KEY is only a warning. It prints variable names, never a
 # value. The file is parsed, never sourced.
 set -euo pipefail
 
@@ -70,16 +70,31 @@ value_of() {
   printf '%s' "$found"
 }
 
-for name in POSTGRES_DB POSTGRES_USER MONGO_USER; do
+for name in POSTGRES_DB POSTGRES_USER MONGO_USER POSTGRES_APP_USER MONGO_APP_USER; do
   [ -n "$(value_of "$name")" ] || fail "$name is empty"
 done
 
-for name in POSTGRES_PASSWORD MONGO_PASSWORD; do
+for name in POSTGRES_PASSWORD MONGO_PASSWORD POSTGRES_APP_PASSWORD MONGO_APP_PASSWORD; do
   value="$(value_of "$name")"
   if [ -z "$value" ] || [ "$value" = "X" ]; then
     fail "$name is empty or the .env.example placeholder X"
   fi
 done
+
+# M1: the application roles are separate logins, never the owner's (setup.md "Database roles")
+for store in POSTGRES MONGO; do
+  app_user="$(value_of "${store}_APP_USER")"
+  if [ -n "$app_user" ] && [ "$app_user" = "$(value_of "${store}_USER")" ]; then
+    fail "${store}_APP_USER is the same as ${store}_USER"
+  fi
+  app_password="$(value_of "${store}_APP_PASSWORD")"
+  for owner in POSTGRES_PASSWORD MONGO_PASSWORD; do
+    if [ -n "$app_password" ] && [ "$app_password" = "$(value_of "$owner")" ]; then
+      fail "${store}_APP_PASSWORD is the same as $owner"
+    fi
+  done
+done
+unset app_user app_password
 
 jwt_bytes="$(value_of JWT_SECRET | LC_ALL=C wc -c)"
 if [ "$((jwt_bytes))" -lt 32 ]; then

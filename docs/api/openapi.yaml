@@ -13,7 +13,8 @@ info:
     - JSON field names are snake_case. Persistent fields reuse the column names of
       `database/init/01_schema.sql`, so the backend maps them one to one.
     - Every error uses the `Error` schema. Validation errors are HTTP 422 with one
-      `details[]` entry per invalid field.
+      `details[]` entry per invalid field. Any operation may answer 503
+      `service_unavailable` with `Retry-After` (seconds) when the database is busy.
     - Authenticated routes need `Authorization: Bearer <access token>`
       (access 15 min, refresh 30 days with rotation).
     - List endpoints use `limit` / `offset` and return a `*Page` object.
@@ -174,6 +175,7 @@ paths:
       responses:
         "204": { description: "Password changed, all sessions revoked" }
         "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { $ref: "#/components/responses/RateLimited" }
 
   /auth/google:
     post:
@@ -2144,6 +2146,7 @@ components:
             - invalid_swap
             - insufficient_data
             - ai_unavailable
+            - service_unavailable
             - internal_error
         message:
           type: string

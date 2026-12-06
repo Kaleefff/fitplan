@@ -5,7 +5,7 @@ as of the generation day (`api-rules.md` "Reports"). Fewer than 7 days of histor
 422 `insufficient_data`; another user's report is 404.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime
 from typing import Protocol
 
@@ -48,16 +48,21 @@ class ReportService:
         if problems:
             raise AppError(422, ErrorCode.VALIDATION_ERROR, "Invalid report period", problems)
         async with self._analytics() as store:
-            # TODO(questions.md [DB-10, B-23] record_days counts records dated tomorrow)
-            if not analytics.enough_history(await store.record_days(user_id)):
+            if not analytics.enough_history(await store.record_days(user_id, today)):
                 raise AppError(
                     422,
                     ErrorCode.INSUFFICIENT_DATA,
                     "Reports need at least 7 days of data (FR-R5)",
                 )
-            # TODO(questions.md [B-25]): compliance uses the active plan, as analytics does;
-            # a past period whose plan has been archived gets null compliance
             data = await store.data(user_id, start, end)
+            # algorithms.md 7: each day of the period uses the plan in force that day, so a
+            # past period keeps the plan archived since (analytics windows use the active one)
+            training, diet = await store.plans_in_period(user_id, start, end)
+            data = replace(
+                data,
+                training_plan=analytics.plans_in_force(training, start, end),
+                diet_plan=analytics.plans_in_force(diet, start, end),
+            )
             prediction = await prediction_as_of(store, user_id, today)
         return await self._store.save(user_id, report_figures(start, end, data, prediction), now)
 

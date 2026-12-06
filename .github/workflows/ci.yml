@@ -57,6 +57,9 @@ jobs:
       MONGO_PORT: 27017
       MONGO_USER: fitplan
       MONGO_PASSWORD: ci-password
+      # M1: the application role, checked by tests/db/test_app_role.py
+      POSTGRES_APP_USER: fitplan_app
+      POSTGRES_APP_PASSWORD: ci-app-password
 
     defaults:
       run:
@@ -80,6 +83,15 @@ jobs:
       - name: Format
         run: uv run ruff format --check .
 
+      # M1: the same script as the postgres image runs on a new volume; before the
+      # migrations, so the default privileges are what grants the tables they create
+      - name: Create the application role
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGPASSWORD: ci-password
+        run: bash ../database/postgres-init/01_app_role.sh
+
       # fails loudly if PostgreSQL is unreachable; the db tests would only skip
       - name: Migrate an empty database
         run: uv run alembic upgrade head
@@ -94,7 +106,7 @@ jobs:
             exit 1
           fi
 
-      # T-01: coverage is reported, no minimum (questions.md [T-01] coverage-threshold)
+      # T-01: coverage is reported, no minimum (decisions.md D32)
       - name: Tests
         # sys.monitoring tracer (Python 3.12+); the default tracer pushed the 3 s p95
         # plan-generation test (NFR-PERF) over its limit
@@ -233,7 +245,7 @@ jobs:
   # T-01, NFR-SEC: known vulnerabilities in the locked dependencies; no services, no needs.
   # Every audit step runs even after an earlier one fails, so one run lists all findings.
   # An ignored finding is an --ignore-vuln <ID> on its line, with a comment giving the reason
-  # and the date (questions.md [T-01]). None today.
+  # and the date. None today.
   dependency-audit:
     name: Dependency audit
     runs-on: ubuntu-latest
