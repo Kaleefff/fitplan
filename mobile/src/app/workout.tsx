@@ -83,7 +83,7 @@ function SetRow({ name, number, set, errors, onChange }: SetRowProps) {
             placeholder="–"
           />
         </View>
-        <View style={{ gap: spacing.xs }}>
+        <View style={[styles.doneColumn, { gap: spacing.xs }]}>
           {/* Column label like Reps, kg and RPE; the checkbox below carries its own name */}
           <AppText variant="bodyStrong" importantForAccessibility="no" accessibilityElementsHidden>
             Done
@@ -372,6 +372,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'flex-start' },
   field: { flex: 1 },
   info: { width: minTouchSize, height: minTouchSize, alignItems: 'center', justifyContent: 'center' },
+  doneColumn: { alignItems: 'center' },
   doneTarget: { width: minTouchSize, height: minTouchSize, alignItems: 'center', justifyContent: 'center' },
   doneBox: { width: 30, height: 30, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
 });
