@@ -96,7 +96,7 @@ def _validation_error(exc: ValidationError) -> AppError:
 
 def _push_item(item: WorkoutPushItemBody | NutritionLogPushItemBody | BodyMetricsPushItemBody):
     """The service's item: `data` parsed as the online endpoint parses it; a shape error
-    is `malformed` (questions.md [B-27] item-shape), a data error `invalid` (outcome (g))."""
+    is `malformed` (api-rules.md "Sync", push item), a data error `invalid` (outcome (g))."""
     head: dict[str, Any] = {
         "entity": item.entity,
         "client_uuid": item.client_uuid,

@@ -127,6 +127,68 @@ def test_change_email_cases(api, repos):
     assert repos.users.rows[1].email == "ann@example.com"
 
 
+TAKEN_NEW_EMAIL = {
+    "code": "conflict",
+    "message": "Email is already registered",
+    "details": [
+        {"field": "body.new_email", "code": "taken", "message": "Email is already registered"}
+    ],
+}
+
+
+def _change_email(api, headers, email):
+    return api.post(
+        "/api/v1/users/me/email",
+        json={"new_email": email, "current_password": PASSWORD},
+        headers=headers,
+    )
+
+
+def test_a_taken_new_email_is_answered_without_an_update(api, repos):
+    """H2: the lookup answers first, so PostgreSQL never logs the email in a unique
+    violation DETAIL; the answer is the one the unique index gave before."""
+    headers = _auth(_register(api))
+    _register(api, "bob@example.com")
+    repos.users.email_writes.clear()
+
+    taken = _change_email(api, headers, "Bob@Example.com")
+
+    assert taken.status_code == 409
+    assert {k: taken.json()[k] for k in TAKEN_NEW_EMAIL} == TAKEN_NEW_EMAIL
+    assert repos.users.email_writes == []
+    assert repos.users.rows[1].email == "ann@example.com"
+
+
+def test_a_new_email_taken_after_the_lookup_still_answers_409(api, repos, monkeypatch):
+    """The race fallback: the UPDATE's unique violation gives the same answer."""
+    headers = _auth(_register(api))
+    _register(api, "bob@example.com")
+    repos.users.email_writes.clear()
+
+    async def nobody(email):
+        return None
+
+    monkeypatch.setattr(repos.users, "get_by_email", nobody)
+    taken = _change_email(api, headers, "bob@example.com")
+
+    assert taken.status_code == 409
+    assert {k: taken.json()[k] for k in TAKEN_NEW_EMAIL} == TAKEN_NEW_EMAIL
+    assert repos.users.email_writes == [("set_email", "bob@example.com")]
+
+
+def test_a_new_email_is_lowercased_as_a_whole(api, repos):
+    headers = _auth(_register(api))
+
+    changed = api.post(
+        "/api/v1/users/me/email",
+        json={"new_email": "Anna.Nowak@Example.COM", "current_password": PASSWORD},
+        headers=headers,
+    )
+
+    assert changed.json()["email"] == "anna.nowak@example.com"
+    assert repos.users.rows[1].email == "anna.nowak@example.com"
+
+
 def test_social_only_account_has_no_password_to_check(api, repos):
     headers = _auth(_register(api))
     asyncio.run(repos.users.set_password(1, None))

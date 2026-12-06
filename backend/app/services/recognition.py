@@ -48,9 +48,9 @@ from app.domain.rounding import round_half_up
 from app.services.ai_client import AiUnavailableError, InvalidImageError, RecognitionProvider
 from app.services.photos import InvalidPhotoError, prepare_photo, remove_photo, store_photo
 
-# TODO(questions.md [A-01] labels-source): proposed default, labels cached for 10 minutes
+# labels cached for 10 minutes (api-rules.md "Recognition")
 LABELS_TTL_SECONDS = 600
-# TODO(questions.md [B-20] manual-item-confidence): an item the user adds is certain
+# an item the user adds is certain (api-rules.md "Recognition")
 MANUAL_ITEM_CONFIDENCE = 1.0
 
 

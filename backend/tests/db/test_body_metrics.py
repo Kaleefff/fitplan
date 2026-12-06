@@ -248,12 +248,21 @@ def test_without_a_profile_the_measurement_is_still_stored(api):
     assert api.get("/api/v1/users/me/profile", headers=headers).status_code == 404
 
 
+def test_a_fat_percentage_of_100_is_stored(api):
+    # the API, NUMERIC(5, 2) (revision 0011) and the contract all allow 0-100
+    headers = _login(api)
+    response = _save(api, headers, fat_percentage=100)
+
+    assert response.status_code == 201, response.text
+    assert response.json()["fat_percentage"] == 100
+
+
 @pytest.mark.parametrize(
     "change",
     [
         {"weight": 29},
         {"weight": 301},
-        {"fat_percentage": 100},
+        {"fat_percentage": 100.01},
         {"chest": 0},
         {"day": TODAY + timedelta(2)},
     ],

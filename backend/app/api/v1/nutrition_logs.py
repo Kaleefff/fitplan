@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from app.api.deps import (
     CurrentUser,
+    NoNul,
     get_current_user,
     get_meal_suggestion_service,
     get_nutrition_log_service,
@@ -71,7 +72,9 @@ class ItemBody(BaseModel):
 
 
 OneOffName = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=OWN_FOOD_NAME_MAX)
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=OWN_FOOD_NAME_MAX),
+    NoNul,
 ]
 OneOffMacro = Annotated[float, Field(ge=0, le=float(ONE_OFF_MACRO_G_MAX))]
 

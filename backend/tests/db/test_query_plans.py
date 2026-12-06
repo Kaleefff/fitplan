@@ -4,7 +4,7 @@ Runs every method of `app.db.query_review.REVIEWS` through its capture with enab
 off and fails when a plan has a Seq Scan on a `LARGE_TABLES` table: with sequential scans
 off the planner takes any index that fits, so a Seq Scan left means no index serves the
 query. At this volume the planner would otherwise prefer Seq Scans on small tables, which
-says nothing about the indexes (questions.md [DB-12] seqscan-criterion).
+says nothing about the indexes (decisions.md D32).
 
 The fixture gives two users rows in every large table the reviewed methods read, so the
 user filter matters; it is written and rolled back in one transaction. Skipped without

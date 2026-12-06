@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 from bson import ObjectId
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 from pymongo import MongoClient
 
 from app.core.config import get_settings
@@ -29,7 +30,7 @@ from app.db.repositories.meal_recognitions import (
     RecognitionModel,
 )
 from app.main import create_app
-from tests.conftest import make_settings
+from tests.conftest import TEST_JWT_SECRET, make_settings
 from tests.db.conftest import MONGO_TEST_DB
 
 INIT_SCRIPT = (
@@ -272,7 +273,9 @@ async def test_ensure_indexes_is_idempotent_and_matches_the_init_script(buffer_d
 
 
 def test_app_startup_ensures_the_indexes(mongo_reachable):
-    settings = get_settings().model_copy(update={"mongo_db": MONGO_TEST_DB})
+    settings = get_settings().model_copy(
+        update={"mongo_db": MONGO_TEST_DB, "jwt_secret": SecretStr(TEST_JWT_SECRET)}
+    )
     client = MongoClient(**settings.mongo_client_kwargs(), serverSelectionTimeoutMS=1000)
     collection = client[MONGO_TEST_DB][COLLECTION]
     collection.drop()  # like CI, whose MongoDB never ran the init script

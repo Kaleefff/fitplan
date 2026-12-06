@@ -234,7 +234,7 @@ async def _plan_foods(s: Stores, c: Context) -> object:
 
 REVIEWS: tuple[Review, ...] = (
     # analytics (DB-10, DB-11)
-    Review("analytics.record_days", lambda s, c: s.analytics.record_days(c.user_id)),
+    Review("analytics.record_days", lambda s, c: s.analytics.record_days(c.user_id, c.today)),
     Review(
         "analytics.data(T-27..T)",
         lambda s, c: s.analytics.data(c.user_id, _ago(c, 27), c.today),
@@ -242,6 +242,10 @@ REVIEWS: tuple[Review, ...] = (
     Review(
         "analytics.data(T-89..T)",
         lambda s, c: s.analytics.data(c.user_id, _ago(c, 89), c.today),
+    ),
+    Review(
+        "analytics.plans_in_period(T-89..T)",
+        lambda s, c: s.analytics.plans_in_period(c.user_id, _ago(c, 89), c.today),
     ),
     Review("analytics.target_weight", lambda s, c: s.analytics.target_weight(c.user_id)),
     # logs (DB-09)

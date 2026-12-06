@@ -16,6 +16,7 @@ from sqlalchemy.exc import OperationalError
 
 from app.db.seed import FOOD_LABEL_RESULT, SEED_DIR, SEEDS, TABLES, SeedError, load, read_rows
 from app.db.session import database_url
+from tests.db.conftest import PROBE_CONNECT_ARGS
 from tests.db.test_migrations import run_alembic
 
 TEST_DB = "fitplan_seed_test"
@@ -23,7 +24,11 @@ TEST_DB = "fitplan_seed_test"
 
 @pytest.fixture(scope="module")
 def engine() -> Iterator[Engine]:
-    admin = create_engine(database_url().set(database="postgres"), isolation_level="AUTOCOMMIT")
+    admin = create_engine(
+        database_url().set(database="postgres"),
+        isolation_level="AUTOCOMMIT",
+        connect_args=PROBE_CONNECT_ARGS,
+    )
     try:
         with admin.connect():
             pass

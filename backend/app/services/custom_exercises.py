@@ -41,7 +41,7 @@ def _detail(field: str, code: str, message: str) -> dict:
 
 def _error(error: WriteError) -> AppError:
     if error == WriteError.NAME_TAKEN:
-        # TODO(questions.md [DB-16] custom-exercise-name): unique per user, any case
+        # unique per user, any case (api-rules.md "Custom exercises")
         return AppError(
             409,
             ErrorCode.CONFLICT,
@@ -49,7 +49,7 @@ def _error(error: WriteError) -> AppError:
             [_detail("body.name", "duplicate", "Name already used by your exercise")],
         )
     if error == WriteError.LIMIT_REACHED:
-        # TODO(questions.md [B-29] custom-exercise-limit): proposed default, 200 per user
+        # 200 per user (api-rules.md "Custom exercises")
         return AppError(
             409,
             ErrorCode.CONFLICT,
@@ -57,7 +57,7 @@ def _error(error: WriteError) -> AppError:
             [{"code": "limit_reached", "message": "Delete an exercise to add a new one"}],
         )
     if error == WriteError.IN_USE:
-        # TODO(questions.md [B-29] custom-exercise-delete): proposed default, 409
+        # still referenced (api-rules.md "Custom exercises")
         return AppError(
             409,
             ErrorCode.CONFLICT,
@@ -72,7 +72,7 @@ def _error(error: WriteError) -> AppError:
             [_detail("body.primary_muscle_group_id", "invalid_value", "Invalid muscle groups")],
         )
     # NOT_FOUND: missing, another user's custom exercise or a library exercise
-    # TODO(questions.md [B-29] custom-exercise-library-write): proposed default, 404
+    # (api-rules.md "Custom exercises")
     return AppError(404, ErrorCode.NOT_FOUND, "Not found")
 
 

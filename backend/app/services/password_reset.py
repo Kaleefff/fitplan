@@ -22,6 +22,8 @@ from app.services.auth import UserRepository
 class PasswordResetRepository(Protocol):
     async def add(self, user_id: int, token_hash: str, expires_at: datetime) -> None: ...
 
+    async def is_live(self, token_hash: str, now: datetime) -> bool: ...
+
     async def reset(self, token_hash: str, now: datetime, password_hash: str) -> int | None: ...
 
 
@@ -70,19 +72,27 @@ class PasswordResetService:
         await self._mail.send(mail.to, mail.subject, mail.body)
 
     async def reset(self, token: str, new_password: str, now: datetime) -> None:
+        """The token is checked before the costly hash, so a made-up token costs no bcrypt."""
+        token_hash = hash_opaque_token(token)
+        if not await self._resets.is_live(token_hash, now):
+            raise _invalid_token()
         password_hash = await to_thread.run_sync(
             hash_password, new_password, self._settings.bcrypt_rounds
         )
-        if await self._resets.reset(hash_opaque_token(token), now, password_hash) is None:
-            raise AppError(
-                422,
-                ErrorCode.VALIDATION_ERROR,
-                "Request validation failed",
-                [
-                    {
-                        "field": "body.token",
-                        "code": "invalid_token",
-                        "message": "The link is invalid, used or expired",
-                    }
-                ],
-            )
+        if await self._resets.reset(token_hash, now, password_hash) is None:
+            raise _invalid_token()  # used or expired while the password was hashed
+
+
+def _invalid_token() -> AppError:
+    return AppError(
+        422,
+        ErrorCode.VALIDATION_ERROR,
+        "Request validation failed",
+        [
+            {
+                "field": "body.token",
+                "code": "invalid_token",
+                "message": "The link is invalid, used or expired",
+            }
+        ],
+    )

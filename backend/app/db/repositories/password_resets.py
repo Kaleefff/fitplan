@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.db.models import AppUser, PasswordResetToken, RefreshToken
@@ -17,6 +17,18 @@ class SqlPasswordResetRepository:
             session.add(
                 PasswordResetToken(user_id=user_id, token_hash=token_hash, expires_at=expires_at)
             )
+
+    async def is_live(self, token_hash: str, now: datetime) -> bool:
+        """The token is known, unused and unexpired; `reset` checks it again atomically."""
+        async with self._sessions() as session:
+            found = await session.scalar(
+                select(PasswordResetToken.id).where(
+                    PasswordResetToken.token_hash == token_hash,
+                    PasswordResetToken.used_at.is_(None),
+                    PasswordResetToken.expires_at > now,
+                )
+            )
+            return found is not None
 
     async def reset(self, token_hash: str, now: datetime, password_hash: str) -> int | None:
         """In one transaction: use the token (once, before it expires), set the password,

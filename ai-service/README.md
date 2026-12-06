@@ -61,7 +61,7 @@ without a key. It never calls Gemini.
 ## Notes for the backend (B-19)
 
 - **Labels:** send the active `food_item.recognition_label` values with every call (see
-  `questions.md` `[A-01] labels-source`).
+  `api-rules.md` "Recognition").
 - **Timeout:** about 8.5 s. ai-service answers within `GEMINI_TIMEOUT_S` (7 s) plus the photo
   preparation.
 - **Error mapping onto the contract:**

@@ -14,6 +14,7 @@ from fpdf import FPDF
 
 FONT_DIR = Path(__file__).resolve().parents[1] / "assets" / "fonts"
 CSV_HEADER = ("section", "key", "value")
+FORMULA_STARTS = ("=", "+", "-", "@", "\t", "\r")
 
 REPORT_KEYS = ("id", "report_type", "report_period_start", "report_period_end", "generated_at")
 METRIC_KEYS = (
@@ -60,11 +61,23 @@ def report_rows(report: dict) -> list[tuple[str, str, str]]:
     return rows
 
 
+def _not_a_formula(cell: str) -> str:
+    """A text cell that a spreadsheet would run as a formula gets a leading apostrophe
+    (OWASP CSV injection); numbers, negative ones included, stay as they are."""
+    if not cell.startswith(FORMULA_STARTS):
+        return cell
+    try:
+        float(cell)
+    except ValueError:
+        return f"'{cell}"
+    return cell
+
+
 def to_csv(report: dict) -> bytes:
     out = io.StringIO()
     writer = csv.writer(out, lineterminator="\r\n")
     writer.writerow(CSV_HEADER)
-    writer.writerows(report_rows(report))
+    writer.writerows(tuple(map(_not_a_formula, row)) for row in report_rows(report))
     return out.getvalue().encode("utf-8-sig")
 
 

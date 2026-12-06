@@ -1,4 +1,4 @@
-import { fireEvent, screen } from '@testing-library/react-native';
+import { act, fireEvent, screen } from '@testing-library/react-native';
 
 import WorkoutScreen from '@/app/workout';
 import { renderWithTheme } from '@/test-utils';
@@ -93,6 +93,23 @@ describe('WorkoutScreen', () => {
     expect(screen.getByText('Barbell back squat: 60 → 55 kg')).toBeOnTheScreen();
     expect(screen.getByText('The workout felt very hard (RPE 9 or more), so the next one is lighter')).toBeOnTheScreen();
     expect(screen.getByText('Barbell back squat: 60 kg × 10')).toBeOnTheScreen();
+  });
+
+  it('counts the rest down and hides it when the time is up', async () => {
+    jest.useFakeTimers();
+    try {
+      await renderWithTheme(<WorkoutScreen />);
+      await tick('Barbell back squat, set 1, done');
+      expect(screen.getByText('Rest 2:00')).toBeOnTheScreen();
+
+      await act(async () => jest.advanceTimersByTime(60_000));
+      expect(screen.getByText('Rest 1:00')).toBeOnTheScreen();
+
+      await act(async () => jest.advanceTimersByTime(60_250));
+      expect(screen.queryByRole('button', { name: 'Skip rest' })).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('asks for the overall RPE and warns about sets that are not ticked', async () => {

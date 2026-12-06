@@ -362,7 +362,9 @@ export default function WorkoutScreen() {
           <Button title="Save workout" onPress={save} loading={busy} />
         </Card>
       </Screen>
-      {rest.remaining !== null ? <RestBar remaining={rest.remaining} onSkip={rest.skip} /> : null}
+      {rest.endsAt !== null ? (
+        <RestBar key={rest.endsAt} endsAt={rest.endsAt} onSkip={rest.skip} onDone={rest.skip} />
+      ) : null}
     </View>
   );
 }

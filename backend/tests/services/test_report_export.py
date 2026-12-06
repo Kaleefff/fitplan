@@ -72,3 +72,15 @@ def test_a_report_without_key_lifts_still_exports():
 
     assert ("key_lifts", "Wyciskanie leżąc.first_e1rm", "80.0") not in report_rows(empty)
     assert "No key lifts" in PdfReader(io.BytesIO(to_pdf(empty))).pages[0].extract_text()
+
+
+def test_no_csv_cell_starts_a_formula_and_numbers_stay_numbers():
+    lifts = [
+        {"exercise_name": name, "first_e1rm": 80.0, "best_e1rm": 81.67}
+        for name in ("=HYPERLINK(1)", "+1", "-2", "@SUM(A1)", "\tx")
+    ]
+    rows = list(csv.reader(io.StringIO(to_csv({**REPORT, "key_lifts": lifts}).decode("utf-8-sig"))))
+
+    keys = [key for section, key, _ in rows if section == "key_lifts"]
+    assert keys and all(key.startswith("'") for key in keys)
+    assert ["metrics", "weight_difference", "-0.6"] in rows

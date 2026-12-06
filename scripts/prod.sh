@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Z-01: production-like stack (docs/instructions/setup.md "Production-like stack (Z-01)").
 #
-#   scripts/prod.sh up               check the env file, then build and start the stack
+#   scripts/prod.sh up               check the env file, start the databases, create or
+#                                    update the application roles, then build and start
+#                                    the stack
 #   scripts/prod.sh down [args]      stop it; args go to docker compose down (-v deletes
 #                                    the prod volumes only, never the dev ones)
 #   scripts/prod.sh ps
@@ -44,7 +46,7 @@ compose() {
 }
 
 usage() {
-  sed -n '3,12p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '3,14p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 command="${1:-}"
@@ -52,6 +54,10 @@ command="${1:-}"
 case "$command" in
   up)
     bash "$repo_root/scripts/check_prod_env.sh" "$env_file"
+    # M1: the roles exist before the backend and the scheduler log in with them; tables
+    # that migrate creates afterwards get the grants through the default privileges
+    compose up -d --wait postgres mongo
+    bash "$repo_root/scripts/db_app_roles.sh" --prod
     compose up -d --build "$@"
     ;;
   down) compose down "$@" ;;
