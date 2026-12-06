@@ -7,6 +7,9 @@ import ChangePasswordScreen from '@/app/change-password';
 import DeleteAccountScreen from '@/app/delete-account';
 import SettingsScreen from '@/app/settings';
 import { clearUserData, onClearUserData } from '@/auth/local-data';
+import { MemoryStore } from '@/offline/local-store';
+import { setLocalStore } from '@/offline/store';
+import { countPending } from '@/offline/sync-runner';
 import { renderWithTheme } from '@/test-utils';
 
 const mockPush = jest.fn();
@@ -18,6 +21,7 @@ jest.mock('expo-router', () => ({
 const mockChangeEmail = jest.fn();
 const mockChangePassword = jest.fn();
 const mockDeleteAccount = jest.fn();
+const mockSignOut = jest.fn();
 let mockEmail = 'ola@example.com';
 jest.mock('@/auth/session', () => ({
   useSession: () => ({
@@ -25,7 +29,7 @@ jest.mock('@/auth/session', () => ({
     changeEmail: mockChangeEmail,
     changePassword: mockChangePassword,
     deleteAccount: mockDeleteAccount,
-    signOut: jest.fn(),
+    signOut: () => mockSignOut(),
   }),
 }));
 
@@ -41,6 +45,23 @@ describe('Settings (M-08)', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Delete account' }));
 
     expect(mockPush.mock.calls).toEqual([['/change-email'], ['/change-password'], ['/delete-account']]);
+  });
+
+  it('warns before signing out with changes made offline and not sent (M-20)', async () => {
+    const store = new MemoryStore();
+    setLocalStore(store);
+    await store.addToQueue({ entity: 'body_metrics', client_uuid: 'a', deleted: false, data: {} });
+    await countPending();
+    await renderWithTheme(<SettingsScreen />);
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Sign out' }));
+    expect(screen.getByText(/1 change made offline is not sent yet/)).toBeOnTheScreen();
+    expect(mockSignOut).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole('button', { name: 'Sign out anyway' }));
+    expect(mockSignOut).toHaveBeenCalled();
+
+    await store.clear();
+    await countPending();
   });
 });
 

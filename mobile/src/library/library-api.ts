@@ -38,9 +38,9 @@ export function listExercises(filters: ExerciseFilters, offset: number): Promise
   );
 }
 
-export type FoodFilters = { q: string; categoryId: number | null };
+export type FoodFilters = { q: string; categoryId: number | null; customOnly: boolean };
 
-/** A page of the food database with nutrition per 100 g (FR-P8) */
+/** A page of the food database and the user's own foods, with nutrition per 100 g (FR-P8, FR-P13) */
 export function listFoods(filters: FoodFilters, offset: number): Promise<Page<FoodItem>> {
   const q = filters.q.trim();
   return unwrap(
@@ -49,6 +49,7 @@ export function listFoods(filters: FoodFilters, offset: number): Promise<Page<Fo
         query: {
           ...(q ? { q } : {}),
           ...(filters.categoryId ? { category_id: filters.categoryId } : {}),
+          ...(filters.customOnly ? { custom_only: true } : {}),
           limit: LIBRARY_PAGE_SIZE,
           offset,
         },

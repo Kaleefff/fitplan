@@ -6,6 +6,7 @@ import { fieldErrors, toApiError, userMessage, type ApiError } from '@/api/error
 import { AppText } from '@/components/app-text';
 import { Button } from '@/components/button';
 import { Card } from '@/components/card';
+import { Dialog } from '@/components/dialog';
 import { FormMessage } from '@/components/form-message';
 import { OptionGroup } from '@/components/option-group';
 import { TextField } from '@/components/text-field';
@@ -22,7 +23,7 @@ export const DIET_TYPE_OPTIONS: { value: DietType; label: string }[] = [
 ];
 
 // Meal slots and default times, algorithms.md 5.1
-const MEAL_OPTIONS = [
+export const MEAL_OPTIONS = [
   { value: 3, label: '3', hint: 'Breakfast 08:00, lunch 13:00, dinner 19:00' },
   { value: 4, label: '4', hint: 'Breakfast 08:00, lunch 13:00, snack 16:00, dinner 19:00' },
   { value: 5, label: '5', hint: 'Breakfast 08:00, snack 10:30, lunch 13:30, snack 16:30, dinner 19:00' },
@@ -48,17 +49,20 @@ type DietFormViewProps = {
   initial: DietForm;
   onGenerated: (plan: DietPlan) => void;
   onCancel?: () => void;
+  /** The draft that generating replaces is an own plan: ask first (api-rules.md Own plans) */
+  replacesCustomDraft?: boolean;
 };
 
 // Generation form of FR-P6: meals per day, diet type and a free-text note
-export function DietFormView({ initial, onGenerated, onCancel }: DietFormViewProps) {
+export function DietFormView({ initial, onGenerated, onCancel, replacesCustomDraft = false }: DietFormViewProps) {
   const { spacing } = useAppTheme();
   const [form, setForm] = useState<DietForm>(initial);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState(false);
 
-  async function generate() {
+  async function generate(confirmed = false) {
     const found: Record<string, string> = {};
     if (form.meals_per_day === null) found.meals_per_day = 'Choose an option.';
     if (form.dietary_restrictions.length > MAX_RESTRICTIONS) {
@@ -69,6 +73,11 @@ export function DietFormView({ initial, onGenerated, onCancel }: DietFormViewPro
     if (Object.keys(found).length > 0) {
       return;
     }
+    if (replacesCustomDraft && !confirmed) {
+      setConfirming(true);
+      return;
+    }
+    setConfirming(false);
     setBusy(true);
     try {
       const note = form.dietary_restrictions.trim();
@@ -136,8 +145,20 @@ export function DietFormView({ initial, onGenerated, onCancel }: DietFormViewPro
         </AppText>
         <Button title="Excluded foods" variant="ghost" onPress={() => router.push('/excluded-foods')} />
       </Card>
-      <Button title="Generate diet plan" onPress={generate} loading={busy} />
+      <Button title="Generate diet plan" onPress={() => generate()} loading={busy} />
       {onCancel ? <Button title="Cancel" variant="ghost" onPress={onCancel} /> : null}
+      <Dialog
+        visible={confirming}
+        title="Replace your unsaved custom plan?"
+        onClose={() => setConfirming(false)}
+        footer={
+          <View style={{ gap: spacing.sm, marginTop: spacing.md }}>
+            <Button title="Replace it" variant="danger" onPress={() => generate(true)} />
+            <Button title="Keep it" variant="ghost" onPress={() => setConfirming(false)} />
+          </View>
+        }>
+        <AppText>You have a custom diet plan that is not accepted yet. Generating a plan replaces it.</AppText>
+      </Dialog>
     </View>
   );
 }

@@ -86,7 +86,13 @@ function LogCard({ log, onDelete }: { log: NutritionLog; onDelete: () => void })
         </AppText>
       ) : null}
       <AppText color="textMuted">
-        {log.items.map((item) => `${item.name} ${rounded(item.grams)} g`).join(' · ')}
+        {[
+          ...log.items.map((item) => `${item.name} ${rounded(item.grams)} g`),
+          // One-off products (FR-P14): grams are optional, the values are the eaten amount
+          ...log.custom_items.map(
+            (item) => `${item.name}${item.grams === null ? '' : ` ${rounded(item.grams)} g`} (one-off)`,
+          ),
+        ].join(' · ')}
       </AppText>
       <AppText variant="caption" color="textMuted">
         Protein {rounded(log.actual_protein)} g · fat {rounded(log.actual_fat)} g · carbs {rounded(log.actual_carbs)} g
@@ -137,7 +143,7 @@ export default function FoodLogScreen() {
     if (!deleting) return;
     setBusy(true);
     try {
-      await deleteNutritionLog(deleting.id);
+      await deleteNutritionLog(deleting);
       setMessage(`The ${mealTypeLabel(deleting.meal_type).toLowerCase()} was deleted.`);
     } catch (error) {
       const apiError = toApiError(error);

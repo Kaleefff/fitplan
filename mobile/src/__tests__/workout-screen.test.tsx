@@ -40,6 +40,11 @@ const activePlan: Partial<TrainingPlan> = {
   ],
 };
 jest.mock('@/training/training-api', () => ({ getActivePlan: async () => activePlan }));
+const mockSavedOffline = jest.fn((_result: object) => false);
+jest.mock('@/offline/local-logs', () => ({
+  ...jest.requireActual('@/offline/local-logs'),
+  savedOffline: (result: object) => mockSavedOffline(result),
+}));
 
 const tick = (name: string) => fireEvent.press(screen.getByRole('checkbox', { name }));
 
@@ -114,6 +119,19 @@ describe('WorkoutScreen', () => {
 
     expect(mockLogWorkout.mock.calls[1][0].client_uuid).toBe(mockLogWorkout.mock.calls[0][0].client_uuid);
     expect(await screen.findByText('Your plan stays the same for the next workout.')).toBeOnTheScreen();
+  });
+
+  it('says a workout saved offline is sent later and leaves the plan as it is (M-20)', async () => {
+    mockLogWorkout.mockResolvedValue({ workout: { id: -1 }, adjustments: [], new_personal_records: [] });
+    mockSavedOffline.mockReturnValueOnce(true);
+    await renderWithTheme(<WorkoutScreen />);
+    await screen.findByText('Full Body A');
+    await fireEvent.press(screen.getByRole('radio', { name: '7' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Save workout' }));
+
+    expect(mockLogWorkout).toHaveBeenCalledWith(expect.objectContaining({ rpe_rating: 7 }), { 5: 'Barbell back squat' });
+    expect(await screen.findByText('Workout saved on this phone')).toBeOnTheScreen();
+    expect(screen.getByText(/your plan stays the same for the next workout/)).toBeOnTheScreen();
   });
 
   it('opens how to do an exercise without leaving the workout', async () => {
