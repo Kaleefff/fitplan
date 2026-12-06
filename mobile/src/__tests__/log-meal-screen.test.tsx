@@ -115,6 +115,18 @@ describe('LogMealScreen (M-14)', () => {
     // Lunch is logged already; the meal of day 2 is not shown
     expect(screen.getByRole('radio', { name: /^Lunch at 13:00, 820 kcal, already logged/ })).toBeOnTheScreen();
     expect(screen.queryByText('Eggs')).not.toBeOnTheScreen();
+    expect(screen.getByText('Logging for today')).toBeOnTheScreen();
+    expect(screen.getByText('No foods yet. Pick a planned meal above or add a food.')).toBeOnTheScreen();
+
+    // Picking the logged lunch warns that saving logs it again; a second tap clears it
+    const lunch = screen.getByRole('radio', { name: /^Lunch at 13:00/ });
+    await fireEvent.press(lunch);
+    expect(
+      screen.getByText('This meal is already logged for this day. Saving logs it a second time.'),
+    ).toBeOnTheScreen();
+    await fireEvent.press(lunch);
+    expect(screen.queryByText(/already logged for this day/)).not.toBeOnTheScreen();
+
     await fireEvent.press(breakfast);
     expect(screen.getByRole('button', { name: 'Oats, 80 grams' })).toBeOnTheScreen();
 
@@ -155,6 +167,7 @@ describe('LogMealScreen (M-14)', () => {
     expect(screen.getByText('about 107 kcal')).toBeOnTheScreen();
 
     await fireEvent.press(screen.getByRole('button', { name: /^Banana, 120 grams/ }));
+    expect(screen.getByRole('button', { name: 'Remove from meal' })).toBeOnTheScreen();
     await fireEvent.changeText(screen.getByLabelText('Grams'), '150');
     await fireEvent.press(screen.getByRole('button', { name: 'Save grams' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Save meal' }));
