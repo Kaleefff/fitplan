@@ -83,22 +83,31 @@ function SetRow({ name, number, set, errors, onChange }: SetRowProps) {
             placeholder="–"
           />
         </View>
-        <Pressable
-          accessibilityRole="checkbox"
-          accessibilityState={{ checked: set.done }}
-          accessibilityLabel={`${label}, done`}
-          onPress={() => onChange({ done: !set.done })}
-          style={({ pressed }) => [
-            styles.done,
-            {
-              borderRadius: radius.md,
-              borderColor: set.done ? colors.success : colors.outline,
-              backgroundColor: set.done ? colors.success : colors.surface,
-              opacity: pressed ? 0.7 : 1,
-            },
-          ]}>
-          {set.done ? <Ionicons name="checkmark" size={24} color={colors.onPrimary} /> : null}
-        </Pressable>
+        <View style={{ gap: spacing.xs }}>
+          {/* Column label like Reps, kg and RPE; the checkbox below carries its own name */}
+          <AppText variant="bodyStrong" importantForAccessibility="no" accessibilityElementsHidden>
+            Done
+          </AppText>
+          <Pressable
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: set.done }}
+            accessibilityLabel={`${label}, done`}
+            onPress={() => onChange({ done: !set.done })}
+            style={({ pressed }) => [styles.doneTarget, { opacity: pressed ? 0.7 : 1 }]}>
+            {/* A checkbox, not a field: a small square in the 48 dp touch target */}
+            <View
+              style={[
+                styles.doneBox,
+                {
+                  borderRadius: radius.sm,
+                  borderColor: set.done ? colors.success : colors.outline,
+                  backgroundColor: set.done ? colors.success : colors.surface,
+                },
+              ]}>
+              {set.done ? <Ionicons name="checkmark" size={22} color={colors.onPrimary} /> : null}
+            </View>
+          </Pressable>
+        </View>
       </View>
     </View>
   );
@@ -318,7 +327,7 @@ export default function WorkoutScreen() {
               />
             ))}
             <View style={[styles.row, { gap: spacing.sm }]}>
-              <Button title="+ Add set" variant="ghost" onPress={() => changeSetCount(e, true)} style={styles.field} />
+              <Button title="Add a set" variant="ghost" onPress={() => changeSetCount(e, true)} style={styles.field} />
               {draft.sets.length > 1 ? (
                 <Button
                   title="Remove last set"
@@ -363,5 +372,6 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'flex-start' },
   field: { flex: 1 },
   info: { width: minTouchSize, height: minTouchSize, alignItems: 'center', justifyContent: 'center' },
-  done: { width: minTouchSize, height: minTouchSize, marginTop: 24, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  doneTarget: { width: minTouchSize, height: minTouchSize, alignItems: 'center', justifyContent: 'center' },
+  doneBox: { width: 30, height: 30, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
 });

@@ -184,7 +184,7 @@ export default function ExcludedFoodsScreen() {
               ? 'It keeps the same settings. Your current plan stays until you accept the new one.'
               : 'It keeps the same settings and replaces this draft.'}
           </AppText>
-          <Button title="Generate new plan" onPress={() => generate(offer.plan)} loading={generating} />
+          <Button title="Generate a new plan" onPress={() => generate(offer.plan)} loading={generating} />
           <Button title="Not now" variant="ghost" onPress={() => setOffer(null)} disabled={generating} />
         </Card>
       ) : null}
