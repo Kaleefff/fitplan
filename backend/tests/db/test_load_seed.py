@@ -20,7 +20,7 @@ from app.db.load_seed import LoadSeedResult, generate_user, seed
 from app.db.seed import load
 from app.db.session import database_url
 from tests.conftest import make_settings
-from tests.db.conftest import delete_users
+from tests.db.conftest import PROBE_CONNECT_ARGS, delete_users
 from tests.db.test_migrations import run_alembic
 
 TEST_DB = "fitplan_load_seed_test"
@@ -53,7 +53,11 @@ COUNT_SQL = {
 
 @pytest.fixture(scope="module")
 def engine() -> Iterator[Engine]:
-    admin = create_engine(database_url().set(database="postgres"), isolation_level="AUTOCOMMIT")
+    admin = create_engine(
+        database_url().set(database="postgres"),
+        isolation_level="AUTOCOMMIT",
+        connect_args=PROBE_CONNECT_ARGS,
+    )
     try:
         with admin.connect():
             pass

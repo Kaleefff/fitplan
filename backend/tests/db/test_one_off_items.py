@@ -21,7 +21,6 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.db.repositories.analytics import SqlAnalyticsUnitOfWork
 from app.db.repositories.nutrition_logs import (
-    MAX_CUSTOM_ITEMS,
     CustomItemIn,
     CustomItemZeroGramsError,
     EmptyLogError,
@@ -34,7 +33,7 @@ from app.db.repositories.nutrition_logs import (
 )
 from app.db.seed import load
 from app.db.session import database_url
-from app.domain.constants import MealType
+from app.domain.constants import ONE_OFF_ITEMS_MAX, MealType
 from tests.clock import today
 from tests.db.conftest import delete_users
 from tests.db.test_repositories import TEST_DB, migrated_db  # noqa: F401  (fixture)
@@ -213,7 +212,7 @@ async def test_grams_that_round_to_zero_name_the_item(logs):
 
 async def test_at_most_20_one_off_items(logs):
     owner = _user()
-    twenty = [replace(BAR, kcal=D(1)) for _ in range(MAX_CUSTOM_ITEMS)]
+    twenty = [replace(BAR, kcal=D(1)) for _ in range(ONE_OFF_ITEMS_MAX)]
 
     assert len((await _create(logs, owner, _log(custom=twenty))).custom_items) == 20
     with pytest.raises(TooManyCustomItemsError):

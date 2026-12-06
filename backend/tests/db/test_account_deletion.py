@@ -240,8 +240,7 @@ YOGURT, OIL = "greek yogurt, plain, whole milk", "olive oil"  # recognition labe
 NOT_WRITTEN_BY_THE_APP = {
     "device_push_token": "push delivery is stretch S-03",
     "oauth_identity": "social sign-in is a stretch (FR-U8)",
-    "injury_type_excluded_exercise": "seeded for library exercises only "
-    "(questions.md [B-29] custom-exercise-injuries)",
+    "injury_type_excluded_exercise": "seeded for library exercises only (algorithms.md 4.3)",
     "food_item_category": "an own food has no category (algorithms.md 13.4)",
 }
 

@@ -21,7 +21,6 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.db.enums import DietRole, MealType
 from app.db.repositories.custom_foods import (
-    CUSTOM_FOOD_LIMIT,
     CustomFoodIn,
     FoodDeleted,
     FoodWriteError,
@@ -31,6 +30,7 @@ from app.db.repositories.library import FoodRow
 from app.db.repositories.nutrition_logs import ItemIn, NutritionLogIn, SqlNutritionLogUnitOfWork
 from app.db.seed import load
 from app.db.session import database_url
+from app.domain.constants import OWN_FOOD_ACTIVE_MAX
 from app.domain.constants import MealType as DomainMealType
 from tests.clock import today
 from tests.db.conftest import delete_users
@@ -295,7 +295,7 @@ async def test_at_most_500_active_own_foods_and_inactive_ones_do_not_count(repos
         " SELECT :u, 'Food ' || n, 100, 1, 1, 1, 'other', '{snack}', 100, 1, 2000, 1"
         " FROM generate_series(1, :n) AS n",
         u=owner,
-        n=CUSTOM_FOOD_LIMIT,
+        n=OWN_FOOD_ACTIVE_MAX,
     )
 
     assert await repos.foods.create(owner, _bar()) == FoodWriteError.LIMIT_REACHED
@@ -315,7 +315,7 @@ async def test_concurrent_creates_never_pass_the_limit(repos):
         " SELECT :u, 'Food ' || n, 100, 1, 1, 1, 'other', '{snack}', 100, 1, 2000, 1"
         " FROM generate_series(1, :n) AS n",
         u=owner,
-        n=CUSTOM_FOOD_LIMIT - 1,
+        n=OWN_FOOD_ACTIVE_MAX - 1,
     )
 
     results = await asyncio.gather(*(repos.foods.create(owner, _bar(f"Bar {i}")) for i in range(4)))
@@ -325,7 +325,7 @@ async def test_concurrent_creates_never_pass_the_limit(repos):
     count = _sql(
         "SELECT count(*) FROM food_item WHERE user_id = :u AND is_active", u=owner
     ).scalar_one()
-    assert count == CUSTOM_FOOD_LIMIT
+    assert count == OWN_FOOD_ACTIVE_MAX
 
 
 # ---------------------------------------------------------------- update

@@ -29,12 +29,23 @@ def diet_compliance(
     `days` are the days of the period from the plan start; a day without logs
     counts as not compliant. None for an empty period.
     """
-    period = list(days)
-    if not period:
+    return diet_compliance_by_day({day: target_kcal for day in days}, logged_kcal)
+
+
+def diet_compliance_by_day(
+    target_by_day: Mapping[date, int], logged_kcal: Mapping[date, Decimal]
+) -> float | None:
+    """`diet_compliance` with each day's own target: the target of the plan in force that
+    day, when a report period spans more than one plan. None for an empty period."""
+    if not target_by_day:
         return None
-    target = Decimal(target_kcal)
-    tolerance = target * DIET_COMPLIANCE_TOLERANCE
     compliant = sum(
-        1 for day in period if day in logged_kcal and abs(logged_kcal[day] - target) <= tolerance
+        1
+        for day, target_kcal in target_by_day.items()
+        if day in logged_kcal and _on_target(logged_kcal[day], Decimal(target_kcal))
     )
-    return compliant / len(period) * 100
+    return compliant / len(target_by_day) * 100
+
+
+def _on_target(logged: Decimal, target: Decimal) -> bool:
+    return abs(logged - target) <= target * DIET_COMPLIANCE_TOLERANCE

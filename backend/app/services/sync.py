@@ -15,6 +15,7 @@ Pull reads DB-13's change feed (`SqlSyncStore.changes_since`) after the client's
 cursor; a cursor the server did not make is 422 `validation_error` at `query.cursor`.
 """
 
+import logging
 import uuid
 from collections.abc import Callable, Sequence
 from contextlib import AbstractAsyncContextManager
@@ -24,7 +25,9 @@ from decimal import Decimal
 from enum import StrEnum
 from typing import Any, Protocol
 
-from app.core.errors import AppError, ErrorCode
+from sqlalchemy.exc import DataError
+
+from app.core.errors import AppError, ErrorCode, data_error
 from app.db.repositories.nutrition_logs import NutritionLogIn, NutritionLogView
 from app.db.repositories.sync import (
     BODY_METRICS,
@@ -53,6 +56,8 @@ from app.services.workouts import (
     WorkoutStore,
     WorkoutView,
 )
+
+logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------- stores
 
@@ -103,7 +108,7 @@ class PushItem:
     delete, or when it did not parse); `invalid` is the parse error of `data`, reported
     as outcome (g); `malformed` is an error of the item's shape (data with a delete, no
     data otherwise, another `data.client_uuid`), reported before any lookup
-    (questions.md [B-27] item-shape). Error fields are relative to the item."""
+    (api-rules.md "Sync"). Error fields are relative to the item."""
 
     entity: str
     client_uuid: uuid.UUID
@@ -292,6 +297,16 @@ class SyncService:
                 return await self._apply(stores, user_id, item, timezone, now)
         except AppError as error:  # the transaction is rolled back: nothing of the item
             return PushResult(item.client_uuid, PushStatus.REJECTED, error=_relative(error))
+        except DataError as exc:
+            # a value PostgreSQL refuses after validation (SQLSTATE class 22) rejects only
+            # this item; its transaction is rolled back (api-rules.md "Sync" (g)). The
+            # driver message may hold the value, so the log has the SQLSTATE only.
+            logger.warning(
+                "Sync push: database refused a %s item (SQLSTATE %s)",
+                item.entity,
+                getattr(exc.orig, "sqlstate", None),
+            )
+            return PushResult(item.client_uuid, PushStatus.REJECTED, error=data_error())
 
     async def _apply(
         self, stores: SyncStores, user_id: int, item: PushItem, timezone: str, now: datetime
@@ -318,7 +333,7 @@ class SyncService:
         # (c) workout and nutrition logs: a create of a known client_uuid, other data
         if live is not None and item.base_updated_at is None:
             return self._conflict(item, live)
-        if item.base_updated_at is not None:  # questions.md [B-27] append-only-edit
+        if item.base_updated_at is not None:  # append_only (api-rules.md "Sync")
             error = item_error(
                 "base_updated_at",
                 "append_only",
@@ -385,14 +400,13 @@ class SyncService:
                 return self._conflict(item, live)
             if item.base_updated_at != row.updated_at:  # (e)
                 return self._conflict(item, live)
-        # an edit of an unknown client_uuid is a create (questions.md [B-27]
-        # edit-unknown-uuid)
+        # an edit of an unknown client_uuid is a create (api-rules.md "Sync")
         if item.invalid is not None:  # (g)
             return PushResult(item.client_uuid, PushStatus.REJECTED, error=item.invalid)
         if not isinstance(item.data, MetricsIn):
             raise RuntimeError("a body-metrics item without metrics data")
-        # (f) one live row per day; also for an edit that moves the row (questions.md
-        # [B-27] edit-day-taken)
+        # (f) one live row per day; also for an edit that moves the row (api-rules.md
+        # "Sync")
         day = await stores.body_metrics.live_on(user_id, item.data.measured_on)
         if day is not None and (live is None or day.id != live.id):
             return self._conflict(item, day)

@@ -137,8 +137,8 @@ def _progress(planned: PlannedExercise) -> Adjustment | None:
             AdjustmentReason.PROGRESSION, planned.sets, planned.reps + 1, planned.weight_kg
         )
 
-    # A weighted exercise still without a planned weight (only 0 kg sets) has nothing to
-    # add the step to; algorithms.md 6 is silent (questions.md, B-16).
+    # A weighted exercise still without a planned weight (only 0 kg sets) is not
+    # progressed until a completed set sets the baseline (algorithms.md 6, Progression).
     if planned.weight_kg is None:
         return None
     new_weight = planned.weight_kg + PROGRESSION_STEP_KG[planned.region]

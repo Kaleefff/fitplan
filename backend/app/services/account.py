@@ -15,7 +15,7 @@ from app.core.errors import AppError, ErrorCode
 from app.core.security import hash_password, verify_password
 from app.db.photo_cleanup import delete_user_photos
 from app.db.repositories.users import EmailTakenError, UserRecord
-from app.services.auth import UserRepository
+from app.services.auth import UserRepository, email_taken
 from app.services.tokens import TokenService
 
 logger = logging.getLogger(__name__)
@@ -74,21 +74,16 @@ class AccountService:
         await self._check_password(user, current_password, "body.current_password")
         if new_email == user.email:
             return user
+        # Looked up before the UPDATE, so a taken email never reaches the unique index and
+        # PostgreSQL's error DETAIL (H2); the caller's own row is not "taken". The catch
+        # stays for an account that takes the email between the lookup and the UPDATE.
+        holder = await self._users.get_by_email(new_email)
+        if holder is not None and holder.id != user_id:
+            raise email_taken("body.new_email")
         try:
             await self._users.set_email(user_id, new_email)
         except EmailTakenError:
-            raise AppError(
-                409,
-                ErrorCode.CONFLICT,
-                "Email is already registered",
-                [
-                    {
-                        "field": "body.new_email",
-                        "code": "taken",
-                        "message": "Email is already registered",
-                    }
-                ],
-            ) from None
+            raise email_taken("body.new_email") from None
         return await self.get(user_id)
 
     async def change_password(self, user_id: int, current_password: str, new_password: str) -> None:

@@ -70,6 +70,7 @@ from app.db.models import (
     WorkoutSet,
 )
 from app.db.session import database_url
+from tests.db.conftest import PROBE_CONNECT_ARGS
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 TEST_DB = "fitplan_test"
@@ -106,7 +107,11 @@ def run_alembic(engine: Engine, action: str, revision: str) -> None:
 
 @pytest.fixture(scope="module")
 def admin_engine() -> Iterator[Engine]:
-    engine = create_engine(database_url().set(database="postgres"), isolation_level="AUTOCOMMIT")
+    engine = create_engine(
+        database_url().set(database="postgres"),
+        isolation_level="AUTOCOMMIT",
+        connect_args=PROBE_CONNECT_ARGS,
+    )
     try:
         with engine.connect():
             pass

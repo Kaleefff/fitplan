@@ -8,7 +8,7 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from pydantic.json_schema import SkipJsonSchema
 from sqlalchemy.exc import DataError
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
@@ -54,7 +54,9 @@ _CODE_BY_STATUS = {
 class ErrorDetail(BaseModel):
     model_config = ConfigDict(extra="allow")
 
-    field: str | SkipJsonSchema[None] = None
+    # `field` is a string in the contract: a detail that names no field (a value the
+    # database refuses, api-rules.md "Conventions") leaves it out instead of sending null
+    field: str | SkipJsonSchema[None] = Field(default=None, exclude_if=lambda value: value is None)
     code: str
     message: str
 
@@ -156,6 +158,17 @@ async def _http_error_handler(request: Request, exc: StarletteHTTPException) -> 
     )
 
 
+DATA_ERROR_DETAIL = {"code": "invalid_value", "message": "A value is not accepted by the database"}
+
+
+def data_error() -> AppError:
+    """The 422 of a value the database refuses (SQLSTATE class 22): no `field`, since the
+    database does not say which parameter it was (api-rules.md "Conventions")."""
+    return AppError(
+        422, ErrorCode.VALIDATION_ERROR, "Request validation failed", [dict(DATA_ERROR_DETAIL)]
+    )
+
+
 async def _data_error_handler(request: Request, exc: DataError) -> JSONResponse:
     """api-rules.md "Conventions": a value the database refuses (SQLSTATE class 22) is
     422; the driver message may hold the value, so neither the answer nor the log has it."""
@@ -166,10 +179,11 @@ async def _data_error_handler(request: Request, exc: DataError) -> JSONResponse:
         request.url.path,
         sqlstate,
     )
-    detail = {"code": "invalid_value", "message": "A value is not accepted by the database"}
     return JSONResponse(
         status_code=422,
-        content=error_body(ErrorCode.VALIDATION_ERROR, "Request validation failed", [detail]),
+        content=error_body(
+            ErrorCode.VALIDATION_ERROR, "Request validation failed", [dict(DATA_ERROR_DETAIL)]
+        ),
     )
 
 

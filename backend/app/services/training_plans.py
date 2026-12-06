@@ -344,7 +344,7 @@ def missing_fields(names: Sequence[str], message: str) -> AppError:
 
 def plan_start(start: date | None, timezone: str, now: datetime) -> date:
     """4.8: the given start or today in the user's time zone; a given start outside the
-    accepted range is 422 (questions.md [B-11, B-12] accept-start-date)."""
+    accepted range is 422."""
     today = now.astimezone(ZoneInfo(timezone)).date()
     if start is None:
         return today
@@ -557,7 +557,7 @@ class TrainingPlanService:
         session_name: str | None = None,
     ) -> SessionView:
         """api-rules.md "Plans" and "Own plans": move and/or rename a session. A weekday
-        already used in the plan is 409, and so is an archived plan (questions.md, B-14);
+        already used in the plan is 409, and so is an archived plan;
         a move recomputes `session_order` in weekday order (13.3)."""
         async with self._unit_of_work() as store:
             await store.lock_user(user_id)

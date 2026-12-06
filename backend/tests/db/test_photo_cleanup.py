@@ -146,7 +146,7 @@ async def test_files_of_every_user_folder_are_checked(buffer_db, tmp_path):
     paths = confirmed(relative(tmp_path, kept))
     assert await cleanup_expired_photos(buffer_db, paths, tmp_path, now=now) == 2
     assert not first.exists() and not second.exists() and kept.exists()
-    assert first.parent.is_dir()  # empty user folders stay (questions.md, DB-07)
+    assert first.parent.is_dir()  # empty user folders stay (mongo_buffer.md "Photo cleanup")
 
 
 async def test_missing_photo_dir_deletes_nothing(buffer_db, tmp_path):
