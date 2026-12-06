@@ -14,6 +14,16 @@ jest.mock('expo-image-picker', () => ({
   requestCameraPermissionsAsync: () => mockCameraPermission(),
 }));
 
+const mockShrink = jest.fn();
+jest.mock('expo-image-manipulator', () => ({
+  SaveFormat: { JPEG: 'jpeg' },
+  ImageManipulator: {
+    manipulate: (uri: string) => ({
+      resize: (size: object) => ({ renderAsync: async () => ({ saveAsync: async () => mockShrink(uri, size) }) }),
+    }),
+  },
+}));
+
 const mockUpload = jest.fn();
 const mockResume = jest.fn();
 const mockUpdateItem = jest.fn();
@@ -113,6 +123,22 @@ describe('ScanScreen (M-15)', () => {
     await press('Save meal');
     expect(screen.getByText('Pick a food for every product marked "Pick a food".')).toBeOnTheScreen();
     expect(mockConfirm).not.toHaveBeenCalled();
+  });
+
+  it('sends a large camera photo at the size the server analyses', async () => {
+    mockShrink.mockResolvedValue({ uri: 'file:///cache/small.jpg' });
+    mockCameraPermission.mockResolvedValue({ granted: true });
+    mockLaunchCamera.mockResolvedValue({ canceled: false, assets: [{ ...asset, width: 4032, height: 3024 }] });
+    mockUpload.mockReturnValue({ promise: Promise.resolve(firstScan), cancel: jest.fn() });
+    await renderWithTheme(<ScanScreen />);
+    await pressWhenShown('Take a photo');
+
+    expect(mockShrink).toHaveBeenCalledWith('file:///meal.jpg', { width: 1024, height: 768 });
+    expect(mockUpload).toHaveBeenCalledWith(
+      { uri: 'file:///cache/small.jpg', mimeType: 'image/jpeg', fileName: 'meal.jpg', fileSize: null },
+      expect.any(String),
+      expect.any(Function),
+    );
   });
 
   it('corrects grams and the totals follow the server (M-15 Done)', async () => {

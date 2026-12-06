@@ -30,6 +30,7 @@ import {
   type Photo,
   type Recognition,
 } from '@/scanner/scanner-api';
+import { shrinkPhoto } from '@/scanner/shrink-photo';
 
 type Step =
   | { kind: 'checking' }
@@ -136,7 +137,9 @@ export default function ScanScreen() {
       if (result.canceled || result.assets.length === 0) {
         return;
       }
-      const photo = toPhoto(result.assets[0]);
+      // Sent at the size the server analyses, not at the camera's full resolution (NFR-PERF)
+      const asset = result.assets[0];
+      const photo = await shrinkPhoto(toPhoto(asset), asset.width, asset.height);
       const problem = photoProblem(photo);
       if (problem) {
         setMessage(problem);
