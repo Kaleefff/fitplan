@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { Pressable, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import Svg, { Circle, Line, Path, Text as SvgText } from 'react-native-svg';
 
 import { AppText } from '@/components/app-text';
@@ -9,8 +9,12 @@ import type { ColorName } from '@/theme/tokens';
 import { dayNumber, niceTicks, shortDate, type ChartPoint } from '@/analytics/analytics-api';
 
 const HEIGHT = 180;
+// Room for the axis labels at the default font size; it grows with the labels
 const AXIS_LEFT = 44;
 const AXIS_BOTTOM = 22;
+const LABEL_SIZE = 11;
+/** Axis labels follow the system font size up to this factor, so the plot keeps most of its height */
+const MAX_LABEL_SCALE = 1.6;
 const TOP = 8;
 const RIGHT = 8;
 // dataviz mark specs
@@ -57,6 +61,11 @@ function barPath(x: number, y: number, width: number, height: number): string {
 /** One series over time; tap it to read a value, or open the table (dataviz: single series, no legend) */
 export function TimeChart({ title, points, kind, color, from, to, stepDays = 1, axisMax, format }: TimeChartProps) {
   const { colors, spacing } = useAppTheme();
+  const { fontScale } = useWindowDimensions();
+  const labelScale = Math.min(Math.max(fontScale, 1), MAX_LABEL_SCALE);
+  const labelSize = LABEL_SIZE * labelScale;
+  const axisLeft = Math.round(AXIS_LEFT * labelScale);
+  const axisBottom = Math.round(AXIS_BOTTOM * labelScale);
   const [width, setWidth] = useState(0);
   const [selected, setSelected] = useState<number | null>(null);
   const [table, setTable] = useState(false);
@@ -75,9 +84,9 @@ export function TimeChart({ title, points, kind, color, from, to, stepDays = 1, 
   const half = kind === 'bar' ? stepDays / 2 : 0;
   const start = Math.min(dayNumber(from), ...sorted.map((p) => dayNumber(p.date))) - half;
   const end = Math.max(dayNumber(to), ...sorted.map((p) => dayNumber(p.date))) + half;
-  const plotWidth = Math.max(width - AXIS_LEFT - RIGHT, 1);
-  const plotHeight = HEIGHT - TOP - AXIS_BOTTOM;
-  const x = (iso: string) => AXIS_LEFT + ((dayNumber(iso) - start) / Math.max(end - start, 1)) * plotWidth;
+  const plotWidth = Math.max(width - axisLeft - RIGHT, 1);
+  const plotHeight = HEIGHT - TOP - axisBottom;
+  const x = (iso: string) => axisLeft + ((dayNumber(iso) - start) / Math.max(end - start, 1)) * plotWidth;
   const y = (value: number) => TOP + (1 - (value - yMin) / Math.max(yMax - yMin, 1e-9)) * plotHeight;
 
   const xs = sorted.map((p) => x(p.date));
@@ -124,7 +133,7 @@ export function TimeChart({ title, points, kind, color, from, to, stepDays = 1, 
             {ticks.map((tick) => (
               <Line
                 key={`grid-${tick}`}
-                x1={AXIS_LEFT}
+                x1={axisLeft}
                 x2={width - RIGHT}
                 y1={y(tick)}
                 y2={y(tick)}
@@ -135,18 +144,18 @@ export function TimeChart({ title, points, kind, color, from, to, stepDays = 1, 
             {ticks.map((tick) => (
               <SvgText
                 key={`tick-${tick}`}
-                x={AXIS_LEFT - 6}
-                y={y(tick) + 4}
-                fontSize={11}
+                x={axisLeft - 6}
+                y={y(tick) + labelSize * 0.35}
+                fontSize={labelSize}
                 fill={colors.textMuted}
                 textAnchor="end">
                 {Math.abs(tick) >= 10000 ? `${tick / 1000}K` : tick.toLocaleString('en-US')}
               </SvgText>
             ))}
-            <SvgText x={AXIS_LEFT} y={HEIGHT - 6} fontSize={11} fill={colors.textMuted} textAnchor="start">
+            <SvgText x={axisLeft} y={HEIGHT - 6} fontSize={labelSize} fill={colors.textMuted} textAnchor="start">
               {shortDate(from)}
             </SvgText>
-            <SvgText x={width - RIGHT} y={HEIGHT - 6} fontSize={11} fill={colors.textMuted} textAnchor="end">
+            <SvgText x={width - RIGHT} y={HEIGHT - 6} fontSize={labelSize} fill={colors.textMuted} textAnchor="end">
               {shortDate(to)}
             </SvgText>
 
