@@ -1,11 +1,12 @@
-import { useState } from 'react';
-import { Pressable, StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
+import { useState, type Ref } from 'react';
+import { Pressable, StyleSheet, TextInput, View, type TextInputInstance, type TextInputProps } from 'react-native';
 
 import { AppText } from '@/components/app-text';
 import { useAppTheme } from '@/hooks/use-app-theme';
 import { minTouchSize } from '@/theme/tokens';
 
 type TextFieldProps = Omit<TextInputProps, 'style'> & {
+  ref?: Ref<TextInputInstance>;
   label: string;
   /** Shown under the field in red; also announced by screen readers */
   error?: string;
