@@ -63,6 +63,11 @@ export const workoutDraft = {
       return null;
     }
   },
+  /** The sessions with a workout in progress, so the plan offers "Continue" instead of "Start" */
+  async inProgress(sessionIds: number[], now = Date.now()): Promise<number[]> {
+    const drafts = await Promise.all(sessionIds.map((id) => workoutDraft.get(id, now)));
+    return sessionIds.filter((_, i) => drafts[i] !== null);
+  },
   async set(draft: WorkoutDraft): Promise<void> {
     try {
       await (await localStore()).setValue(keyOf(draft.sessionId), JSON.stringify(draft));

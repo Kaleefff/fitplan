@@ -3,8 +3,10 @@ import { useEffect } from 'react';
 
 import { ApiError } from '@/api/errors';
 import TrainingScreen from '@/app/(tabs)/training';
+import { localStore } from '@/offline/store';
 import { renderWithTheme } from '@/test-utils';
 import type { SessionExercise, TrainingPlan } from '@/training/training-api';
+import { toDraft, workoutDraft } from '@/workout/workout-draft';
 
 const mockUseEffect = useEffect;
 const mockPush = jest.fn();
@@ -252,6 +254,19 @@ describe('TrainingScreen', () => {
 
     await press('Start this workout');
     expect(mockPush).toHaveBeenLastCalledWith({ pathname: '/workout', params: { sessionId: '11' } });
+  });
+
+  it('offers to continue a workout left half-way', async () => {
+    const active = plan('active');
+    mockGetActivePlan.mockResolvedValue(active);
+    mockGetNextSession.mockResolvedValue({ training_plan_id: 1, date: '2026-11-12', session: active.sessions[1] });
+    await (await localStore()).clear();
+    await workoutDraft.set(toDraft(12, 'uuid-1', new Date().toISOString(), null, []));
+    await renderWithTheme(<TrainingScreen />);
+
+    await press('Continue workout');
+    expect(mockPush).toHaveBeenCalledWith({ pathname: '/workout', params: { sessionId: '12' } });
+    await workoutDraft.clear(12);
   });
 
   describe('changing a planned exercise (FR-A1)', () => {
