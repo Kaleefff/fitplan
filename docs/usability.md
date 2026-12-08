@@ -31,7 +31,7 @@ check. A second human reviewer can add findings to the table with their initials
 
 | ID | Screen | Heuristic | Finding | Severity | Proposed fix | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| U1 | Workout | H3 User control and freedom, H5 Error prevention | The ticked sets, reps, weights and RPE are kept only while the screen is open. The header back arrow, the Android back gesture and "Back to plan" close it without a question, and everything entered is lost. A workout takes 45–90 min, so one wrong gesture loses the whole log. | 2 | Ask before leaving when something was entered ("Leave the workout? The sets you ticked are not saved."), with `usePreventRemove` from React Navigation. Optionally keep the draft on the phone (the M-20 local store) so it survives a closed app. | open |
+| U1 | Workout | H3 User control and freedom, H5 Error prevention | The ticked sets, reps, weights and RPE are kept only while the screen is open. The header back arrow, the Android back gesture and "Back to plan" close it without a question, and everything entered is lost. A workout takes 45–90 min, so one wrong gesture loses the whole log. | 2 | Ask before leaving when something was entered ("Leave the workout? The sets you ticked are not saved."), with `usePreventRemove` from React Navigation. Optionally keep the draft on the phone (the M-20 local store) so it survives a closed app. | fixed (PR #152) |
 | U2 | Whole app | H2 Match between system and the real world | Every text is in English. The users of the thesis are Polish; an English-only interface makes words like "RPE", "Compliance", "One-off food" harder. No requirement names the language. | 2 if participants do not read English well, else 3 (confirm in part 2) | Team decision: accept English for the thesis, or translate the UI (i18n, e.g. `i18n-js` with the strings moved out of the screens; a larger task). | to decide |
 | U3 | Body metrics, Reports (custom period) | H5 Error prevention, H7 Flexibility and efficiency | Dates are typed as text in the form YYYY-MM-DD. The app explains the format and checks it, but typing a date on a phone keyboard is slow and easy to get wrong; a calendar is the usual control. Body metrics fills in today, and Reports offers fixed periods, so most users never type a date. | 3 | A date picker (`@react-native-community/datetimepicker`, a new dependency) opened from the field. | open |
 | U4 | Food log | H3 User control and freedom | A logged meal cannot be changed. A wrong amount is fixed by deleting the meal and logging it again. The API supports it (`PATCH /nutrition-logs/{id}`), the app does not. | 3 | An "Edit" action on each logged meal that opens Log meal with its items. | open |
@@ -50,7 +50,7 @@ check. A second human reviewer can add findings to the table with their initials
 | H7 Flexibility and efficiency | Logging a planned meal in one tap; suggestions on the food log; fixed report periods; the workout is prefilled with the planned reps and weights. |
 | H8 Aesthetic and minimalist design | One main action per card; optional body measurements are hidden behind "Add other measurements (optional)". |
 | H9 Help users recover from errors | The API error model is turned into sentences next to the field that is wrong; network errors say what to do ("Cannot connect…"); sync conflicts are listed in the banner until dismissed. |
-| H10 Help and documentation | A help button explains the activity level (PAL) in the profile; the workout explains RPE under the question ("1 = very easy, 10 = maximum effort. Your plan gets lighter after 9 or 10."); short descriptions at the top of each screen. |
+| H10 Help and documentation | A help button explains the activity level (PAL) in the profile; the workout explains RPE under the question ("1 = very easy, 10 = maximum effort. Your plan gets lighter after 9 or 10.") and says that the RPE of a set is optional and the RPE of the whole workout is required; short descriptions at the top of each screen. |
 
 Accessibility checked on the way: touch targets are at least 48 dp (`minTouchSize`, with
 `hitSlop` on icons), 98 `accessibilityLabel`s in the screens, dark mode follows the system,
@@ -150,5 +150,5 @@ the PR) or "accepted" (with the reason).
 
 | ID | Decision | PR or reason | Who, date |
 | --- | --- | --- | --- |
-| U1 | | | |
+| U1 | fixed | PR #152 (`app/T-07-workout-safety`): leaving an unsaved workout asks "Leave the workout?" (keep the sets on this phone, discard them, or stay); the sets are kept on the phone for 12 h and the Training tab offers "Continue workout". | merged 2026-12-06 |
 | U2 | | | |
