@@ -13,4 +13,5 @@ name: training-plan
 - tapOn: "Accept plan"
 - assertVisible:
     text: "Your plan has started.*"
-- assertVisible: "Start this workout"
+# The "Next workout" card
+- assertVisible: "Start workout"

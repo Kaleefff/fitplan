@@ -37,5 +37,25 @@ maestro test .maestro/flows/food-log.yaml
 ```
 
 The flows find elements by the text and the accessibility labels the screens already have for
-screen readers, so they need no test ids. The photo picker of `meal-scan` is the system's; its
-selector is the Android 13+ photo picker and may differ on other versions.
+screen readers, so they need no test ids. Maestro matches text as a regular expression over the
+whole label and ignores case: "Create account" also finds the title "Create Account", so such taps
+add `below:` or `index:`. The photo picker of `meal-scan` is the system's; its selector is the
+Android 14+ photo picker (photos named "Photo taken on …") and may differ on other versions.
+
+## Last run
+
+2026-12-08: 6 of 6 flows passed in 13 min 32 s with Maestro 2.13.0 on an Android 16 (API 36)
+emulator, 6.3 in, 1080 × 2400, 420 dpi, debug build of `main` (9698d93) against the local
+docker-compose backend with the reference and demo data.
+
+## Known build problems (Windows)
+
+- Maestro needs Java 17 or newer in `JAVA_HOME`.
+- The native build fails on paths longer than 260 characters (`ninja: error: mkdir … No such
+  file or directory` in `react-native-worklets`). Build from a short folder (for example a copy
+  of `mobile/` in a folder such as `C:/fp`); `subst` does not help, because Node resolves the real path.
+- `expo-sqlite` 58.0.18 comes as a prebuilt package that does not match `expo-modules-core`
+  58.0.22: the app starts with "Cannot find native module 'ExpoSQLite'" and logcat shows
+  `NoSuchMethodError … SharedObjectRegistry.register`. Building it from source fixes it:
+  `"expo": { "autolinking": { "android": { "buildFromSource": ["expo-sqlite"] } } }` in
+  `package.json`. Expo Go is not affected.

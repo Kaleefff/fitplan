@@ -5,24 +5,29 @@ name: workout-logging
 ---
 - launchApp
 - tapOn: "Training"
+# The "Next workout" card; "Continue workout" when an earlier run left a draft on the phone
 - tapOn:
-    text: "Start this workout"
-    index: 0
-- assertVisible: "Save workout"
+    text: "(Start|Continue) workout"
+- assertVisible:
+    text: "Tick each set when you finish it.*"
+# The reps field of the first set; its name is "<exercise>, set 1, reps".
 - tapOn:
-    text: "Reps"
+    text: ".*, reps"
     index: 0
 - eraseText
 - inputText: "6"
 - hideKeyboard
 - scrollUntilVisible:
-    element: "How hard was the whole workout? (RPE)"
+    element:
+      text: 'How hard was the whole workout\?.*'
     direction: DOWN
 - tapOn: "9"
 - scrollUntilVisible:
     element: "Save workout"
     direction: DOWN
 - tapOn: "Save workout"
+# Only the reps were changed, no set is ticked: the app asks how to save them.
+- tapOn: "Mark all as done and save"
 - extendedWaitUntil:
     visible: "Back to plan"
     timeout: 10000
