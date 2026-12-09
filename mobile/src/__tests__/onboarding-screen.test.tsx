@@ -91,7 +91,7 @@ describe('OnboardingScreen', () => {
     await renderWithTheme(<OnboardingScreen />);
     await goToHealthStep();
 
-    await press('+ Add injuries');
+    await press('Add injuries');
     await fireEvent.press(screen.getByRole('checkbox', { name: 'Sprain' }));
     await fireEvent.press(screen.getByRole('checkbox', { name: 'Strain' }));
     await chooseNth('Quadriceps', 0);
@@ -126,7 +126,7 @@ describe('OnboardingScreen', () => {
     await renderWithTheme(<OnboardingScreen />);
     await goToHealthStep();
 
-    await press('+ Add injuries');
+    await press('Add injuries');
     await fireEvent.press(screen.getByRole('checkbox', { name: 'Knee pain' }));
     expect(screen.queryByText('Which muscles should your plan spare?')).not.toBeOnTheScreen();
     expect(screen.getByText('Your plan will leave out quadriceps exercises.')).toBeOnTheScreen();
@@ -150,7 +150,7 @@ describe('OnboardingScreen', () => {
     await renderWithTheme(<OnboardingScreen />);
     await goToHealthStep();
 
-    await press('+ Add injuries');
+    await press('Add injuries');
     await press('Add injury');
     expect(screen.getByText('Choose at least one type of injury.')).toBeOnTheScreen();
 

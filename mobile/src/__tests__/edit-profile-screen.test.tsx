@@ -146,7 +146,7 @@ describe('EditProfileScreen', () => {
     expect(mockApi.saveAllergies).toHaveBeenCalledWith([1, 2]);
 
     expect(await screen.findByText('Your injuries changed. Generate a new plan?')).toBeOnTheScreen();
-    await press('Generate new plan');
+    await press('Generate a new plan');
     // Same goal, days, level, equipment and weekdays as the active plan
     expect(mockRegenerateLike).toHaveBeenCalledWith(active);
     expect(mockNavigate).toHaveBeenCalledWith('/training');
@@ -171,7 +171,7 @@ describe('EditProfileScreen', () => {
     await renderWithTheme(<EditProfileScreen />);
     await screen.findByText('Knee pain');
 
-    await press('+ Add injuries');
+    await press('Add injuries');
     await fireEvent.press(screen.getByRole('checkbox', { name: 'Calf strain' }));
     await fireEvent.press(screen.getByRole('checkbox', { name: 'Wrist sprain' }));
     await fireEvent.press(screen.getAllByRole('radio', { name: 'Mild' })[0]);

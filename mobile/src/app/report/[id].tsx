@@ -7,6 +7,7 @@ import { Button } from '@/components/button';
 import { FormMessage } from '@/components/form-message';
 import { Screen } from '@/components/screen';
 import { ReportDetails } from '@/reports/report-details';
+import { ReportExportCard } from '@/reports/report-export-card';
 import { getReport, type Report } from '@/reports/reports-api';
 
 type Load = { status: 'loading' } | { status: 'error'; message: string } | { status: 'ready'; report: Report };
@@ -26,7 +27,7 @@ async function fetchReport(id: number): Promise<Load> {
   }
 }
 
-// Report detail (M-19, FR-R1): the stored figures of one period
+// Report detail (M-19, FR-R1): the stored figures of one period, and their export (FR-R6)
 export default function ReportScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const reportId = Number(id);
@@ -56,7 +57,12 @@ export default function ReportScreen() {
           />
         </>
       ) : null}
-      {load.status === 'ready' ? <ReportDetails report={load.report} /> : null}
+      {load.status === 'ready' ? (
+        <>
+          <ReportDetails report={load.report} />
+          <ReportExportCard report={load.report} />
+        </>
+      ) : null}
     </Screen>
   );
 }

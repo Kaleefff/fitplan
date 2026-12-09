@@ -1,4 +1,5 @@
 import type { components } from '@/api/schema';
+import { getConnection } from '@/offline/network';
 
 export type ErrorBody = components['schemas']['Error'];
 export type ErrorDetail = components['schemas']['ErrorDetail'];
@@ -100,7 +101,10 @@ export function fieldErrors(error: ApiError): Record<string, string> {
 export function userMessage(error: ApiError): string {
   switch (error.code) {
     case 'network_error':
-      return 'Cannot reach the server. Check your internet connection and try again.';
+      // Online-only actions (search, plan changes, scanning, statistics, reports) say so offline (M-20)
+      return getConnection().device
+        ? 'Cannot reach the server. Check your internet connection and try again.'
+        : 'You are offline. This needs the internet; try again when you are connected. Logs are still saved on this phone.';
     case 'rate_limited':
       return error.retryAfterSeconds !== null
         ? `Too many attempts. Try again in ${error.retryAfterSeconds} s.`

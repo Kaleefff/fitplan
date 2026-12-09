@@ -6,7 +6,10 @@ export const lightColors = {
   background: '#F9FAFB',
   surface: '#FFFFFF',
   surfaceAlt: '#F3F4F6',
+  // Dividers and card edges; decoration only
   border: '#E5E7EB',
+  // Edge of a control (field, chip, checkbox): 3:1 against every surface (WCAG 1.4.11)
+  outline: '#868D98',
   text: '#111827',
   textMuted: '#4B5563',
   primary: '#2563EB',
@@ -43,6 +46,7 @@ export const darkColors: ThemeColors = {
   surface: '#1E293B',
   surfaceAlt: '#273449',
   border: '#334155',
+  outline: '#71829A',
   text: '#F1F5F9',
   textMuted: '#94A3B8',
   primary: '#60A5FA',

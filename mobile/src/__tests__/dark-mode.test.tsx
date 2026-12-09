@@ -18,6 +18,7 @@ jest.mock('expo-router', () => {
     router: { push: jest.fn(), replace: jest.fn(), back: jest.fn() },
     useLocalSearchParams: () => ({ id: '1' }),
     useFocusEffect: (effect: () => void) => mockUseEffect(effect, []),
+    usePreventRemove: jest.fn(),
   };
 });
 jest.mock('expo-crypto', () => ({ randomUUID: () => '1b4e28ba-2fa1-11d2-883f-0016d3cca427' }));
@@ -67,6 +68,7 @@ const log = {
   hunger_level_after: 2,
   logged_at: `${today}T12:00:00Z`,
   items: [{ food_item_id: 1, name: 'Rice', grams: 150 }],
+  custom_items: [],
 };
 const exercise = {
   id: 1,
@@ -276,6 +278,15 @@ describe('colour tokens (M-23, NFR-UX)', () => {
     }
     expect(contrast(palette.onPrimary, palette.primary)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(palette.onPrimary, palette.danger)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each([
+    ['light', lightColors],
+    ['dark', darkColors],
+  ] as [string, ThemeColors][])('control outlines stand out in the %s theme (WCAG 1.4.11)', (_theme, palette) => {
+    for (const ground of [palette.surface, palette.background, palette.surfaceAlt]) {
+      expect(contrast(palette.outline, ground)).toBeGreaterThanOrEqual(3);
+    }
   });
 
   it('screens and components take colours from the theme, never as literals', () => {

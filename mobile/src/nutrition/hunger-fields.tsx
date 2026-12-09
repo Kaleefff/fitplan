@@ -14,6 +14,9 @@ type HungerFieldsProps = {
 export function HungerFields({ value, onChange }: HungerFieldsProps) {
   return (
     <>
+      <AppText variant="caption" color="textMuted">
+        1 = not hungry at all, 10 = very hungry.
+      </AppText>
       <OptionGroup
         label="Before the meal"
         options={HUNGER_OPTIONS}
@@ -26,9 +29,6 @@ export function HungerFields({ value, onChange }: HungerFieldsProps) {
         value={value.after}
         onChange={(level) => onChange({ ...value, after: level === value.after ? null : level })}
       />
-      <AppText variant="caption" color="textMuted">
-        1 = not hungry at all, 10 = very hungry.
-      </AppText>
     </>
   );
 }

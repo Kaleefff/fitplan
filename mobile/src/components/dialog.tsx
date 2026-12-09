@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Keyboard, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/app-text';
 import { Card } from '@/components/card';
@@ -14,12 +14,27 @@ type DialogProps = {
   footer?: ReactNode;
 };
 
-/** Window over the screen; the system back button and a tap outside close it */
+/** Height of the open keyboard; the dialog covers the whole screen, so all of it is covered */
+function useKeyboardHeight(): number {
+  const [height, setHeight] = useState(0);
+  useEffect(() => {
+    const shown = Keyboard.addListener('keyboardDidShow', (event) => setHeight(event.endCoordinates.height));
+    const hidden = Keyboard.addListener('keyboardDidHide', () => setHeight(0));
+    return () => {
+      shown.remove();
+      hidden.remove();
+    };
+  }, []);
+  return height;
+}
+
+/** Window over the screen; the system back button and a tap outside close it. It stays above the keyboard */
 export function Dialog({ visible, title, onClose, children, footer }: DialogProps) {
   const { spacing } = useAppTheme();
+  const keyboard = useKeyboardHeight();
   return (
     <Modal visible={visible} transparent animationType="fade" statusBarTranslucent onRequestClose={onClose}>
-      <View style={[styles.center, { padding: spacing.lg }]}>
+      <View style={[styles.center, { padding: spacing.lg, paddingBottom: spacing.lg + keyboard }]}>
         <Pressable style={[StyleSheet.absoluteFill, styles.backdrop]} onPress={onClose} />
         <Card style={styles.window}>
           <AppText variant="title" accessibilityRole="header">

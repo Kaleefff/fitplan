@@ -52,7 +52,9 @@
             "useDayNightTheme": true
           }
         }
-      ]
+      ],
+      "expo-sharing",
+      "expo-sqlite"
     ],
     "experiments": {
       "typedRoutes": true,
