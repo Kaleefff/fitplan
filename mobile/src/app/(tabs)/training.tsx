@@ -31,6 +31,7 @@ import {
   type TrainingPlan,
 } from '@/training/training-api';
 import { formatDate, formatDayAndDate } from '@/utils/dates';
+import { workoutDraft } from '@/workout/workout-draft';
 
 type Plans = { active: TrainingPlan | null; draft: TrainingPlan | null; next: NextSession | null };
 
@@ -61,11 +62,14 @@ export default function TrainingScreen() {
   const [message, setMessage] = useState<string | null>(null);
   const [accepting, setAccepting] = useState(false);
   const [editingDetails, setEditingDetails] = useState(false);
+  /** Sessions with a workout left half-way (kept on the phone) */
+  const [inProgress, setInProgress] = useState<number[]>([]);
 
   const load = useCallback(async () => {
     try {
       const [active, draft] = await Promise.all([getActivePlan(), getDraftPlan()]);
       const next = active ? await getNextSession() : null;
+      setInProgress(active ? await workoutDraft.inProgress(active.sessions.map((s) => s.id)) : []);
       setState({ status: 'ready', active, draft, next });
     } catch (error) {
       setState({ status: 'error', message: userMessage(toApiError(error)) });
@@ -270,7 +274,10 @@ export default function TrainingScreen() {
           </AppText>
           <AppText variant="title">{next.session.session_name}</AppText>
           <AppText color="textMuted">{formatDayAndDate(next.date)}</AppText>
-          <Button title="Start workout" onPress={() => startWorkout(next.session.id)} />
+          <Button
+            title={inProgress.includes(next.session.id) ? 'Continue workout' : 'Start workout'}
+            onPress={() => startWorkout(next.session.id)}
+          />
         </Card>
       ) : null}
 
@@ -295,7 +302,11 @@ export default function TrainingScreen() {
         sessionActions={(session) => (
           <View style={{ gap: spacing.sm }}>
             {isDraft ? null : (
-              <Button title="Start this workout" variant="secondary" onPress={() => startWorkout(session.id)} />
+              <Button
+                title={inProgress.includes(session.id) ? 'Continue this workout' : 'Start this workout'}
+                variant="secondary"
+                onPress={() => startWorkout(session.id)}
+              />
             )}
             <Button
               title="Edit this day"

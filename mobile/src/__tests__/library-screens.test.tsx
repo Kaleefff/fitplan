@@ -222,6 +222,46 @@ describe('FoodDatabaseScreen (M-09, FR-P8)', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Category: All categories' }));
     await fireEvent.press(await screen.findByRole('radio', { name: 'Grains' }));
 
-    await waitFor(() => expect(mockListFoods).toHaveBeenLastCalledWith({ q: '', categoryId: 2 }, 0));
+    await waitFor(() =>
+      expect(mockListFoods).toHaveBeenLastCalledWith(
+        expect.objectContaining({ q: '', categoryId: 2, customOnly: false }),
+        0,
+      ),
+    );
+  });
+
+  it('lists only the user’s own foods and opens one to change it (M-27, FR-P13)', async () => {
+    const bar = food(9, { name: 'Protein bar', cals_per_100g: 500, is_custom: true });
+    mockListFoods.mockResolvedValue(page([bar], 1));
+    await renderWithTheme(<FoodDatabaseScreen />);
+    await screen.findByText('1 food');
+
+    await fireEvent.press(screen.getByRole('radio', { name: 'My foods' }));
+    await waitFor(() =>
+      expect(mockListFoods).toHaveBeenLastCalledWith(
+        expect.objectContaining({ categoryId: null, customOnly: true }),
+        0,
+      ),
+    );
+    // Own foods have no category
+    expect(screen.queryByRole('button', { name: 'Category: All categories' })).not.toBeOnTheScreen();
+    expect(screen.getByText('My food')).toBeOnTheScreen();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Protein bar, my food, 500 kcal per 100 g' }));
+    // Excluded foods only shape generated plans, so an own food is not offered there
+    expect(screen.queryByRole('button', { name: 'Exclude from my diet plans' })).not.toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: 'Edit or delete Protein bar' }));
+    expect(mockPush).toHaveBeenCalledWith({ pathname: '/food-form', params: { id: '9' } });
+  });
+
+  it('adds an own food and says when there is none yet', async () => {
+    mockListFoods.mockResolvedValue(page([], 0));
+    await renderWithTheme(<FoodDatabaseScreen />);
+    await fireEvent.press(await screen.findByRole('radio', { name: 'My foods' }));
+    expect(
+      await screen.findByText('You have no own foods yet. Add one with the values from its label.'),
+    ).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: 'Add your own food' }));
+    expect(mockPush).toHaveBeenCalledWith('/food-form');
   });
 });

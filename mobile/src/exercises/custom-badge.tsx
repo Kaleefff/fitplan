@@ -4,23 +4,29 @@ import { StyleSheet, View } from 'react-native';
 import { AppText } from '@/components/app-text';
 import { useAppTheme } from '@/hooks/use-app-theme';
 
-/** Marks the user's own exercise (FR-P10) with an icon and text, never colour alone */
-export function CustomBadge() {
+/** Marks the user's own exercise (FR-P10) or food (FR-P13) with an icon and text, never colour alone */
+export function CustomBadge({
+  label = 'My exercise',
+  tone = 'training',
+}: {
+  label?: string;
+  tone?: 'training' | 'diet';
+}) {
   const { colors, radius, spacing } = useAppTheme();
   return (
     <View
       style={[
         styles.badge,
         {
-          backgroundColor: colors.trainingTint,
+          backgroundColor: tone === 'diet' ? colors.dietTint : colors.trainingTint,
           borderRadius: radius.md,
           paddingHorizontal: spacing.sm,
           gap: spacing.xs,
         },
       ]}>
-      <Ionicons name="person-outline" size={14} color={colors.training} />
+      <Ionicons name="person-outline" size={14} color={tone === 'diet' ? colors.diet : colors.training} />
       <AppText variant="caption" color="text">
-        My exercise
+        {label}
       </AppText>
     </View>
   );

@@ -1,5 +1,7 @@
 import { api, unwrap } from '@/api/client';
 import type { components } from '@/api/schema';
+import { deleteLog, liveRows, localId, saveLog, unlessUnreachable, withPending } from '@/offline/local-logs';
+import { isOnline } from '@/offline/network';
 import { parseNumber, WEIGHT_RANGE } from '@/profile/validation';
 
 type Schemas = components['schemas'];
@@ -7,22 +9,70 @@ export type BodyMetrics = Schemas['BodyMetrics'];
 export type BodyMetricsInput = Schemas['BodyMetricsInput'];
 export type Profile = Schemas['Profile'];
 
-/** Measurements newest first (api-rules.md Logs) */
-export function getBodyMetrics(): Promise<BodyMetrics[]> {
-  return unwrap(api.GET('/body-metrics'));
+const newestFirst = (a: BodyMetrics, b: BodyMetrics) => b.measured_on.localeCompare(a.measured_on);
+
+/**
+ * Measurements newest first (api-rules.md Logs), with the changes made offline and not sent
+ * yet; without a connection, the measurements on the phone (M-20). One per day.
+ */
+export async function getBodyMetrics(): Promise<BodyMetrics[]> {
+  if (isOnline()) {
+    try {
+      const fromServer = await unwrap(api.GET('/body-metrics'));
+      const entries = await withPending('body_metrics', fromServer, () => true);
+      if (entries === fromServer) return fromServer;
+      const byDay = new Map<string, BodyMetrics>();
+      // The offline changes come last and win their day
+      for (const entry of entries) byDay.set(entry.measured_on, entry);
+      return [...byDay.values()].sort(newestFirst);
+    } catch (error) {
+      unlessUnreachable(error);
+    }
+  }
+  return (await liveRows('body_metrics')).map((row) => row.data as BodyMetrics).sort(newestFirst);
+}
+
+/** Offline, a measurement of a day that already has one changes that one (one live row per day) */
+async function offlineUuid(input: BodyMetricsInput): Promise<string> {
+  const rows = await liveRows('body_metrics');
+  if (rows.some((row) => row.client_uuid === input.client_uuid)) return input.client_uuid!;
+  return rows.find((row) => row.day === input.measured_on)?.client_uuid ?? input.client_uuid!;
 }
 
 /**
  * Saves the measurement of a day; saving again for that day replaces it. The newest one
  * becomes the profile's current weight and the calorie targets follow (api-rules.md Logs).
+ * Without a connection it is saved on the phone and sent by the sync (M-20).
  */
 export function saveBodyMetrics(input: BodyMetricsInput): Promise<BodyMetrics> {
-  return unwrap(api.POST('/body-metrics', { body: input }));
+  return saveLog<BodyMetrics>({
+    entity: 'body_metrics',
+    clientUuid: input.client_uuid!,
+    input,
+    online: () => unwrap(api.POST('/body-metrics', { body: input })),
+    offlineUuid: () => offlineUuid(input),
+    offline: (clientUuid, known) => ({
+      ...input,
+      client_uuid: clientUuid,
+      id: (known?.data as BodyMetrics | null)?.id ?? localId(),
+      recorded_at: new Date().toISOString(),
+    }),
+  });
 }
 
-/** Soft delete; deleting the newest restores the previous weight in the profile */
-export async function deleteBodyMetrics(id: number): Promise<void> {
-  await unwrap(api.DELETE('/body-metrics/{body_metrics_id}', { params: { path: { body_metrics_id: id } } }));
+/**
+ * Soft delete; deleting the newest restores the previous weight in the profile. Without a
+ * connection, or for a measurement saved offline, the delete waits in the sync queue (M-20).
+ */
+export async function deleteBodyMetrics(entry: Pick<BodyMetrics, 'id' | 'client_uuid'>): Promise<void> {
+  const remove = async (id: number) => {
+    await unwrap(api.DELETE('/body-metrics/{body_metrics_id}', { params: { path: { body_metrics_id: id } } }));
+  };
+  if (!entry.client_uuid) {
+    await remove(entry.id);
+    return;
+  }
+  await deleteLog('body_metrics', entry.client_uuid, entry.id, remove);
 }
 
 /** The profile after a save or delete changed its current weight */

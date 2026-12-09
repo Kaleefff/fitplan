@@ -1,6 +1,7 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { toApiError, userMessage } from '@/api/errors';
 import { AppText } from '@/components/app-text';
@@ -44,8 +45,13 @@ function InsufficientMessage({
 }) {
   const { colors, spacing } = useAppTheme();
   return (
-    <Card style={{ borderColor: colors.warning, borderLeftWidth: 4 }} accessibilityRole="alert">
-      <AppText variant="bodyStrong">Not enough exercises for this plan</AppText>
+    <Card style={{ borderColor: colors.warning }} accessibilityRole="alert">
+      <View style={[styles.row, { gap: spacing.sm }]}>
+        <Ionicons name="warning-outline" size={22} color={colors.warning} />
+        <AppText variant="bodyStrong" style={styles.fill}>
+          Not enough exercises for this plan
+        </AppText>
+      </View>
       {info.groups.length > 0 ? (
         <AppText>No exercise fits your level and equipment for: {info.groups.join(', ')}.</AppText>
       ) : (
@@ -186,3 +192,8 @@ export function GenerateForm({
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'center' },
+  fill: { flex: 1 },
+});

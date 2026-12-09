@@ -27,6 +27,7 @@ import { FormMessage } from '@/components/form-message';
 import { Screen } from '@/components/screen';
 import { TextField } from '@/components/text-field';
 import { useAppTheme } from '@/hooks/use-app-theme';
+import { savedOffline } from '@/offline/local-logs';
 import { formatDate, isoDate } from '@/utils/dates';
 
 type Load = { status: 'loading' } | { status: 'error'; message: string } | { status: 'ready'; entries: BodyMetrics[] };
@@ -125,11 +126,17 @@ export default function BodyMetricsScreen() {
     }
     setSaving(true);
     try {
-      await saveBodyMetrics({ ...checked.input, client_uuid: editing?.client_uuid ?? randomUUID() });
+      const saved = await saveBodyMetrics({ ...checked.input, client_uuid: editing?.client_uuid ?? randomUUID() });
       setForm(emptyBodyForm(today));
       setEditing(null);
       setMore(false);
-      setMessage({ text: `Saved the measurement of ${formatDate(checked.input.measured_on)}.`, tone: 'info' });
+      const when = formatDate(checked.input.measured_on);
+      setMessage({
+        text: savedOffline(saved)
+          ? `Saved the measurement of ${when} on this phone. It is sent when you are back online.`
+          : `Saved the measurement of ${when}.`,
+        tone: 'info',
+      });
       await reload();
     } catch (error) {
       const apiError = toApiError(error);
@@ -164,7 +171,7 @@ export default function BodyMetricsScreen() {
     setDeleting(null);
     setMessage(null);
     try {
-      await deleteBodyMetrics(entry.id);
+      await deleteBodyMetrics(entry);
       setMessage({ text: `Deleted the measurement of ${formatDate(entry.measured_on)}.`, tone: 'info' });
     } catch (error) {
       const apiError = toApiError(error);

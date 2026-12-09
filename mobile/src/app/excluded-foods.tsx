@@ -69,6 +69,8 @@ export default function ExcludedFoodsScreen() {
   const [list, setList] = useState<FoodItem[]>([]);
   const [text, setText] = useState('');
   const search = useFoodSearch(text);
+  // PUT /users/me/excluded-foods takes database foods only (api-rules.md Own foods)
+  const databaseFoods = search.status === 'ready' ? search.items.filter((food) => !food.is_custom) : [];
   const [message, setMessage] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -129,7 +131,9 @@ export default function ExcludedFoodsScreen() {
       setNotice('Excluded foods saved. New diet plans leave them out.');
       // The newest plan the user looks at: the draft, else the active one
       const [active, draft] = await Promise.all([getActiveDietPlan(), getDraftDietPlan()]).catch(() => [null, null]);
-      const plan = draft ?? active;
+      // Own meals are not checked against this list, and generating would replace an own draft (13.2)
+      const newest = draft ?? active;
+      const plan = newest?.source === 'generated' ? newest : null;
       const names = plan ? excludedInPlan(plan, saved.map((food) => food.id)) : [];
       setOffer(plan && names.length > 0 ? { plan, names } : null);
     } catch (error) {
@@ -180,7 +184,7 @@ export default function ExcludedFoodsScreen() {
               ? 'It keeps the same settings. Your current plan stays until you accept the new one.'
               : 'It keeps the same settings and replaces this draft.'}
           </AppText>
-          <Button title="Generate new plan" onPress={() => generate(offer.plan)} loading={generating} />
+          <Button title="Generate a new plan" onPress={() => generate(offer.plan)} loading={generating} />
           <Button title="Not now" variant="ghost" onPress={() => setOffer(null)} disabled={generating} />
         </Card>
       ) : null}
@@ -208,15 +212,15 @@ export default function ExcludedFoodsScreen() {
           onChangeText={setText}
           placeholder="For example: broccoli"
           autoCorrect={false}
-          helper={`Type at least ${MIN_SEARCH} letters.`}
+          helper={`Type at least ${MIN_SEARCH} letters. Your own foods are not listed: they are never in generated plans.`}
         />
         {search.status === 'loading' ? <ActivityIndicator accessibilityLabel="Searching foods" /> : null}
         {search.status === 'error' ? <FormMessage message={search.message} /> : null}
-        {search.status === 'ready' && search.items.length === 0 ? (
+        {search.status === 'ready' && databaseFoods.length === 0 ? (
           <AppText color="textMuted">No food found.</AppText>
         ) : null}
         {search.status === 'ready'
-          ? search.items.map((food) => (
+          ? databaseFoods.map((food) => (
               <FoodRow key={food.id} food={food} checked={listIds.has(food.id)} onToggle={() => toggle(food)} />
             ))
           : null}

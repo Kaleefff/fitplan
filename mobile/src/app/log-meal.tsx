@@ -14,9 +14,11 @@ import { OptionGroup } from '@/components/option-group';
 import { Screen } from '@/components/screen';
 import { TextField } from '@/components/text-field';
 import { getActiveDietPlan, type Meal } from '@/diet/diet-api';
+import { ONE_OFF_MAX, toCustomItemInput, type OneOffItem } from '@/foods/own-food';
 import { useAppTheme } from '@/hooks/use-app-theme';
 import { HungerFields, type Hunger } from '@/nutrition/hunger-fields';
 import { addFood, estimateKcal, itemsOfMeal, removeItem, setGrams, type DraftItem } from '@/nutrition/meal-form';
+import { OneOffDialog } from '@/nutrition/one-off-dialog';
 import {
   createNutritionLog,
   defaultMealType,
@@ -137,7 +139,7 @@ function GramsDialog({
       footer={
         <View style={{ gap: spacing.sm, marginTop: spacing.md }}>
           <Button title="Save grams" onPress={save} />
-          <Button title="Remove" variant="danger" onPress={onRemove} />
+          <Button title="Remove from meal" variant="danger" onPress={onRemove} />
           <Button title="Cancel" variant="ghost" onPress={onClose} />
         </View>
       }>
@@ -156,6 +158,31 @@ function GramsDialog({
   );
 }
 
+function OneOffRow({ item, onPress }: { item: OneOffItem; onPress: () => void }) {
+  const { colors, spacing } = useAppTheme();
+  const grams = item.grams == null ? '' : `, ${rounded(item.grams)} grams`;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${item.name}, one-off${grams}, ${Math.round(item.kcal)} kcal`}
+      accessibilityHint="Change or remove the product"
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.item,
+        { gap: spacing.sm, borderColor: colors.border, opacity: pressed ? 0.7 : 1 },
+      ]}>
+      <View style={styles.fill}>
+        <AppText>{item.name}</AppText>
+        <AppText variant="caption" color="textMuted">
+          One-off{item.grams == null ? '' : ` · ${rounded(item.grams)} g`}
+        </AppText>
+      </View>
+      <AppText color="textMuted">{Math.round(item.kcal)} kcal</AppText>
+      <Ionicons name="create-outline" size={20} color={colors.primary} />
+    </Pressable>
+  );
+}
+
 /** Planned meals of the day and which of them are logged already */
 async function fetchPlanned(date: string): Promise<Planned> {
   try {
@@ -166,7 +193,8 @@ async function fetchPlanned(date: string): Promise<Planned> {
   }
 }
 
-// Log a meal by hand (M-14, FR-A3): a planned meal or foods from the database, with hunger levels
+// Log a meal by hand (M-14, FR-A3): a planned meal, foods from the database and one-off products (M-27, FR-P14),
+// with hunger levels
 export default function LogMealScreen() {
   const { spacing } = useAppTheme();
   const params = useLocalSearchParams<{ date?: string }>();
@@ -176,10 +204,14 @@ export default function LogMealScreen() {
   const [mealType, setMealType] = useState<MealType>(() => defaultMealType());
   const [plannedMealId, setPlannedMealId] = useState<number | null>(null);
   const [items, setItems] = useState<DraftItem[]>([]);
+  const [oneOffs, setOneOffs] = useState<OneOffItem[]>([]);
+  /** The one-off product being added ('new') or changed (its key) */
+  const [oneOff, setOneOff] = useState<string | null>(null);
   const [hunger, setHunger] = useState<Hunger>({ before: null, after: null });
   const [editing, setEditing] = useState<number | 'add' | null>(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   // One id per meal being logged: a retry after a lost answer returns the first log (api-rules.md Logs)
   const [clientUuid] = useState(() => randomUUID());
 
@@ -209,22 +241,27 @@ export default function LogMealScreen() {
   }
 
   async function save() {
-    if (items.length === 0) {
-      setMessage('Add at least one food, or pick a meal from your plan.');
+    if (items.length === 0 && oneOffs.length === 0) {
+      setMessage('Add at least one food or product, or pick a meal from your plan.');
       return;
     }
     setSaving(true);
     setMessage(null);
     try {
-      await createNutritionLog({
-        client_uuid: clientUuid,
-        log_date: date,
-        meal_type: mealType,
-        planned_meal_id: plannedMealId,
-        hunger_level_before: hunger.before,
-        hunger_level_after: hunger.after,
-        items: items.map((item) => ({ food_item_id: item.food_item_id, grams: item.grams })),
-      });
+      const names = Object.fromEntries(items.map((item) => [item.food_item_id, item.name]));
+      await createNutritionLog(
+        {
+          client_uuid: clientUuid,
+          log_date: date,
+          meal_type: mealType,
+          planned_meal_id: plannedMealId,
+          hunger_level_before: hunger.before,
+          hunger_level_after: hunger.after,
+          items: items.map((item) => ({ food_item_id: item.food_item_id, grams: item.grams })),
+          ...(oneOffs.length > 0 ? { custom_items: oneOffs.map(toCustomItemInput) } : {}),
+        },
+        names,
+      );
       router.back();
     } catch (error) {
       setMessage(logErrorMessage(toApiError(error)));
@@ -232,15 +269,22 @@ export default function LogMealScreen() {
     }
   }
 
-  const kcal = estimateKcal(items);
+  const foodsKcal = estimateKcal(items);
+  const kcal = foodsKcal === null ? null : foodsKcal + Math.round(oneOffs.reduce((sum, item) => sum + item.kcal, 0));
   const editedItem = typeof editing === 'number' ? items[editing] : null;
+  const editedOneOff = oneOffs.find((item) => item.key === oneOff);
 
   return (
     <Screen>
-      <AppText color="textMuted">{date === today ? 'Today' : formatDayAndDate(date)}</AppText>
+      <AppText color="textMuted">Logging for {date === today ? 'today' : formatDayAndDate(date)}</AppText>
 
       <Card style={{ gap: spacing.md }}>
         <AppText variant="title">From your diet plan</AppText>
+        {planned.status === 'ready' && planned.meals.length > 0 ? (
+          <AppText variant="caption" color="textMuted">
+            Tap a planned meal to fill in its foods. Tap it again to clear them.
+          </AppText>
+        ) : null}
         {planned.status === 'loading' ? <ActivityIndicator accessibilityLabel="Loading your planned meals" /> : null}
         {planned.status === 'error' ? (
           <>
@@ -264,6 +308,9 @@ export default function LogMealScreen() {
             ))}
           </View>
         ) : null}
+        {planned.status === 'ready' && plannedMealId !== null && planned.logged.has(plannedMealId) ? (
+          <FormMessage message="This meal is already logged for this day. Saving logs it a second time." tone="info" />
+        ) : null}
       </Card>
 
       <Card style={{ gap: spacing.md }}>
@@ -272,13 +319,31 @@ export default function LogMealScreen() {
           <AppText variant="title" style={styles.fill}>
             Foods
           </AppText>
-          {kcal !== null && items.length > 0 ? <AppText color="kcal">about {kcal} kcal</AppText> : null}
+          {kcal !== null && items.length + oneOffs.length > 0 ? (
+            <AppText color="kcal">about {kcal} kcal</AppText>
+          ) : null}
         </View>
-        {items.length === 0 ? <AppText color="textMuted">No foods yet.</AppText> : null}
+        {items.length + oneOffs.length === 0 ? (
+          <AppText color="textMuted">
+            {planned.status === 'ready' && planned.meals.length > 0
+              ? 'No foods yet. Pick a planned meal above or add a food.'
+              : 'No foods yet.'}
+          </AppText>
+        ) : null}
         {items.map((item, index) => (
           <ItemRow key={item.food_item_id} item={item} onPress={() => setEditing(index)} />
         ))}
+        {oneOffs.map((item) => (
+          <OneOffRow key={item.key} item={item} onPress={() => setOneOff(item.key)} />
+        ))}
         <Button title="Add a food" variant="secondary" onPress={() => setEditing('add')} />
+        {oneOffs.length < ONE_OFF_MAX ? (
+          <Button title="Add a one-off product" variant="ghost" onPress={() => setOneOff('new')} />
+        ) : (
+          <AppText variant="caption" color="textMuted">
+            A meal has at most {ONE_OFF_MAX} one-off products.
+          </AppText>
+        )}
       </Card>
 
       <Card style={{ gap: spacing.md }}>
@@ -286,6 +351,7 @@ export default function LogMealScreen() {
         <HungerFields value={hunger} onChange={setHunger} />
       </Card>
 
+      <FormMessage message={notice} tone="info" />
       <FormMessage message={message} />
       <Button title="Save meal" onPress={save} loading={saving} />
 
@@ -300,6 +366,33 @@ export default function LogMealScreen() {
             setMessage(null);
           }}
           onClose={() => setEditing(null)}
+        />
+      ) : null}
+      {oneOff === 'new' || editedOneOff ? (
+        <OneOffDialog
+          item={editedOneOff}
+          onAdd={(item) => {
+            setOneOffs((current) =>
+              editedOneOff ? current.map((other) => (other.key === item.key ? item : other)) : [...current, item],
+            );
+            setOneOff(null);
+            setMessage(null);
+          }}
+          onSavedAsFood={(food, grams) => {
+            setItems((current) => addFood(current, food, grams));
+            setOneOff(null);
+            setMessage(null);
+            setNotice(`${food.name} is saved in your foods and added to this meal.`);
+          }}
+          onRemove={
+            editedOneOff
+              ? () => {
+                  setOneOffs((current) => current.filter((other) => other.key !== editedOneOff.key));
+                  setOneOff(null);
+                }
+              : undefined
+          }
+          onClose={() => setOneOff(null)}
         />
       ) : null}
       {editedItem ? (

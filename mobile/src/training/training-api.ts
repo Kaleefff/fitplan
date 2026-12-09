@@ -1,6 +1,7 @@
 import { api, unwrap } from '@/api/client';
 import { ApiError } from '@/api/errors';
 import type { components } from '@/api/schema';
+import { unlessUnreachable } from '@/offline/local-logs';
 import { createDraftStore } from '@/plans/draft-store';
 import { planMoves } from '@/training/schedule';
 
@@ -49,7 +50,14 @@ export async function getDraftPlan(): Promise<TrainingPlan | null> {
   if (id === null) {
     return null;
   }
-  const plan = await orNullOn404(unwrap(api.GET('/training-plans/{plan_id}', { params: { path: { plan_id: id } } })));
+  let plan: TrainingPlan | null;
+  try {
+    plan = await orNullOn404(unwrap(api.GET('/training-plans/{plan_id}', { params: { path: { plan_id: id } } })));
+  } catch (error) {
+    // Offline the draft is not shown (plan changes are online-only); it stays remembered
+    unlessUnreachable(error);
+    return null;
+  }
   if (plan?.status !== 'draft') {
     await trainingDraft.clear();
     return null;

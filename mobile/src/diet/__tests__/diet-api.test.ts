@@ -1,9 +1,14 @@
 import { ApiError } from '@/api/errors';
 import {
+  createOwnDietPlan,
   dayIndexOn,
+  dietDraft,
   dietSettingsOf,
   excludedInPlan,
+  getDietPlan,
   getFood,
+  replaceDietDay,
+  updateDietPlan,
   saveExcludedFoods,
   searchFoods,
   type DietPlan,
@@ -12,12 +17,19 @@ import { grams } from '@/diet/labels';
 
 const mockGet = jest.fn();
 const mockPut = jest.fn();
+const mockPost = jest.fn();
+const mockPatch = jest.fn();
 jest.mock('@/api/client', () => ({
   api: {
     GET: (...args: unknown[]) => mockGet(...args),
     PUT: (...args: unknown[]) => mockPut(...args),
+    POST: (...args: unknown[]) => mockPost(...args),
+    PATCH: (...args: unknown[]) => mockPatch(...args),
   },
   unwrap: (call: Promise<unknown>) => call,
+}));
+jest.mock('@/plans/draft-store', () => ({
+  createDraftStore: () => ({ get: jest.fn(), set: jest.fn(() => Promise.resolve()), clear: jest.fn() }),
 }));
 
 describe('diet plan helpers', () => {
@@ -84,5 +96,42 @@ describe('excluded foods (FR-P6, algorithms.md 5.2)', () => {
   it('gives null for an unknown or inactive food', async () => {
     mockGet.mockRejectedValue(new ApiError(404, 'not_found', 'Not found', []));
     expect(await getFood(5)).toBeNull();
+  });
+});
+
+describe('own diet plans (B-31, FR-P12, FR-P16)', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  it('calls the own plan endpoints', async () => {
+    const plan = { id: 9, status: 'draft' };
+    mockPost.mockResolvedValue(plan);
+    mockPatch.mockResolvedValue(plan);
+    mockPut.mockResolvedValue(plan);
+    const request = { daily_cal_goal: 2000, meals_per_day: 3, diet_type: 'omnivore' as const, meals: [] };
+
+    await createOwnDietPlan(request);
+    expect(mockPost).toHaveBeenCalledWith('/diet-plans', { body: request });
+    // The own plan is the draft now, as a generated one would be
+    expect(dietDraft.set).toHaveBeenCalledWith(9);
+
+    await updateDietPlan(9, { daily_cal_goal: 2100 });
+    expect(mockPatch).toHaveBeenCalledWith('/diet-plans/{plan_id}', {
+      params: { path: { plan_id: 9 } },
+      body: { daily_cal_goal: 2100 },
+    });
+
+    const meals = [{ id: 4, meal_type: 'lunch' as const, items: [{ food_item_id: 1, grams: 150 }] }];
+    await replaceDietDay(9, 3, meals);
+    expect(mockPut).toHaveBeenCalledWith('/diet-plans/{plan_id}/days/{day_index}', {
+      params: { path: { plan_id: 9, day_index: 3 } },
+      body: { meals },
+    });
+  });
+
+  it('reads a plan by id, null when it is not the user’s', async () => {
+    mockGet.mockResolvedValueOnce({ id: 9 }).mockRejectedValueOnce(new ApiError(404, 'not_found', 'Not found', []));
+    expect((await getDietPlan(9))?.id).toBe(9);
+    expect(mockGet).toHaveBeenCalledWith('/diet-plans/{plan_id}', { params: { path: { plan_id: 9 } } });
+    expect(await getDietPlan(10)).toBeNull();
   });
 });

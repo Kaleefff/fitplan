@@ -28,6 +28,11 @@ jest.mock('@/nutrition/nutrition-api', () => ({
   getDailySummary: (...args: unknown[]) => mockSummary(...args),
   createNutritionLog: (...args: unknown[]) => mockCreate(...args),
 }));
+const mockCreateFood = jest.fn();
+jest.mock('@/foods/own-food', () => ({
+  ...jest.requireActual('@/foods/own-food'),
+  createOwnFood: (...args: unknown[]) => mockCreateFood(...args),
+}));
 
 const today = isoDate();
 const UUID = '1b4e28ba-2fa1-11d2-883f-0016d3cca427';
@@ -110,24 +115,39 @@ describe('LogMealScreen (M-14)', () => {
     // Lunch is logged already; the meal of day 2 is not shown
     expect(screen.getByRole('radio', { name: /^Lunch at 13:00, 820 kcal, already logged/ })).toBeOnTheScreen();
     expect(screen.queryByText('Eggs')).not.toBeOnTheScreen();
+    expect(screen.getByText('Logging for today')).toBeOnTheScreen();
+    expect(screen.getByText('No foods yet. Pick a planned meal above or add a food.')).toBeOnTheScreen();
+
+    // Picking the logged lunch warns that saving logs it again; a second tap clears it
+    const lunch = screen.getByRole('radio', { name: /^Lunch at 13:00/ });
+    await fireEvent.press(lunch);
+    expect(
+      screen.getByText('This meal is already logged for this day. Saving logs it a second time.'),
+    ).toBeOnTheScreen();
+    await fireEvent.press(lunch);
+    expect(screen.queryByText(/already logged for this day/)).not.toBeOnTheScreen();
+
     await fireEvent.press(breakfast);
     expect(screen.getByRole('button', { name: 'Oats, 80 grams' })).toBeOnTheScreen();
 
     await fireEvent.press(screen.getAllByRole('radio', { name: '6' })[0]);
     await fireEvent.press(screen.getByRole('button', { name: 'Save meal' }));
 
-    expect(mockCreate).toHaveBeenCalledWith({
-      client_uuid: UUID,
-      log_date: today,
-      meal_type: 'breakfast',
-      planned_meal_id: 11,
-      hunger_level_before: 6,
-      hunger_level_after: null,
-      items: [
-        { food_item_id: 1, grams: 80 },
-        { food_item_id: 2, grams: 250 },
-      ],
-    });
+    expect(mockCreate).toHaveBeenCalledWith(
+      {
+        client_uuid: UUID,
+        log_date: today,
+        meal_type: 'breakfast',
+        planned_meal_id: 11,
+        hunger_level_before: 6,
+        hunger_level_after: null,
+        items: [
+          { food_item_id: 1, grams: 80 },
+          { food_item_id: 2, grams: 250 },
+        ],
+      },
+      { 1: 'Oats', 2: 'Milk' },
+    );
     expect(mockBack).toHaveBeenCalled();
   });
 
@@ -147,6 +167,7 @@ describe('LogMealScreen (M-14)', () => {
     expect(screen.getByText('about 107 kcal')).toBeOnTheScreen();
 
     await fireEvent.press(screen.getByRole('button', { name: /^Banana, 120 grams/ }));
+    expect(screen.getByRole('button', { name: 'Remove from meal' })).toBeOnTheScreen();
     await fireEvent.changeText(screen.getByLabelText('Grams'), '150');
     await fireEvent.press(screen.getByRole('button', { name: 'Save grams' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Save meal' }));
@@ -158,6 +179,8 @@ describe('LogMealScreen (M-14)', () => {
         planned_meal_id: null,
         items: [{ food_item_id: 9, grams: 150 }],
       }),
+      // The names show the meal in the food log while it waits to be sent offline (M-20)
+      { 9: 'Banana' },
     );
   });
 
@@ -167,7 +190,7 @@ describe('LogMealScreen (M-14)', () => {
 
     await fireEvent.press(screen.getByRole('button', { name: 'Save meal' }));
 
-    expect(screen.getByText('Add at least one food, or pick a meal from your plan.')).toBeOnTheScreen();
+    expect(screen.getByText('Add at least one food or product, or pick a meal from your plan.')).toBeOnTheScreen();
     expect(mockCreate).not.toHaveBeenCalled();
   });
 
@@ -184,5 +207,95 @@ describe('LogMealScreen (M-14)', () => {
       await screen.findByText('One of the foods is no longer in the database. Remove it and pick another one.'),
     ).toBeOnTheScreen();
     expect(mockBack).not.toHaveBeenCalled();
+  });
+
+  it('logs a one-off product with the values as entered (M-27, FR-P14)', async () => {
+    mockActivePlan.mockResolvedValue(null);
+    mockCreate.mockResolvedValue({ id: 3 });
+    await renderWithTheme(<LogMealScreen />);
+    await screen.findByText('No planned meals on this day. Add the foods below.');
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Add a one-off product' }));
+    await fireEvent.changeText(screen.getByLabelText('Product name'), 'Chocolate bar');
+    await fireEvent.changeText(screen.getByLabelText('Calories'), '244');
+    await fireEvent.changeText(screen.getByLabelText('Protein'), '4.3');
+    await fireEvent.changeText(screen.getByLabelText('Fat'), '12');
+    await fireEvent.changeText(screen.getByLabelText('Carbs'), '30.5');
+    await fireEvent.press(screen.getByRole('button', { name: 'Add product' }));
+    expect(screen.getByRole('button', { name: 'Chocolate bar, one-off, 244 kcal' })).toBeOnTheScreen();
+    expect(screen.getByText('about 244 kcal')).toBeOnTheScreen();
+
+    // Changing it keeps one row
+    await fireEvent.press(screen.getByRole('button', { name: 'Chocolate bar, one-off, 244 kcal' }));
+    await fireEvent.changeText(screen.getByLabelText('Grams you ate (optional)'), '50');
+    await fireEvent.press(screen.getByRole('button', { name: 'Save product' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Save meal' }));
+
+    expect(mockCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        items: [],
+        custom_items: [{ name: 'Chocolate bar', grams: 50, kcal: 244, protein: 4.3, fat: 12, carbs: 30.5 }],
+      }),
+      {},
+    );
+    expect(mockCreateFood).not.toHaveBeenCalled();
+  });
+
+  it('saves a product as an own food for later and logs it as a food', async () => {
+    mockActivePlan.mockResolvedValue(null);
+    mockCreate.mockResolvedValue({ id: 4 });
+    mockCreateFood.mockResolvedValue({ id: 77, name: 'Protein bar', cals_per_100g: 500, default_portion_g: 50 });
+    await renderWithTheme(<LogMealScreen />);
+    await screen.findByText('No planned meals on this day. Add the foods below.');
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Add a one-off product' }));
+    await fireEvent.changeText(screen.getByLabelText('Product name'), 'Protein bar');
+    await fireEvent.changeText(screen.getByLabelText('Calories'), '250');
+    await fireEvent.changeText(screen.getByLabelText('Protein'), '10');
+    await fireEvent.changeText(screen.getByLabelText('Fat'), '9');
+    await fireEvent.changeText(screen.getByLabelText('Carbs'), '30');
+    await fireEvent.press(screen.getByRole('checkbox', { name: /^Save as my food/ }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Save and add' }));
+    expect(screen.getByText('Enter the grams you ate, to save it as your food.')).toBeOnTheScreen();
+
+    await fireEvent.changeText(screen.getByLabelText('Grams you ate'), '50');
+    await fireEvent.press(screen.getByRole('button', { name: 'Save and add' }));
+    // algorithms.md 13.4 vector: a 50 g bar → per 100 g 500 kcal, P 20, F 18, C 60
+    expect(mockCreateFood).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'Protein bar',
+        cals_per_100g: 500,
+        protein_per_100g: 20,
+        fat_per_100g: 18,
+        carbs_per_100g: 60,
+        serving_g: 50,
+      }),
+    );
+    expect(await screen.findByText('Protein bar is saved in your foods and added to this meal.')).toBeOnTheScreen();
+    await fireEvent.press(screen.getByRole('button', { name: 'Save meal' }));
+    expect(mockCreate).toHaveBeenCalledWith(expect.objectContaining({ items: [{ food_item_id: 77, grams: 50 }] }), {
+      77: 'Protein bar',
+    });
+    expect(mockCreate.mock.calls[0][0].custom_items).toBeUndefined();
+  });
+
+  it('keeps the product when its name is already one of the user’s foods', async () => {
+    mockActivePlan.mockResolvedValue(null);
+    mockCreateFood.mockRejectedValue(
+      new ApiError(409, 'conflict', 'Taken', [{ field: 'body.name', code: 'duplicate', message: 'x' }]),
+    );
+    await renderWithTheme(<LogMealScreen />);
+    await screen.findByText('No planned meals on this day. Add the foods below.');
+    await fireEvent.press(screen.getByRole('button', { name: 'Add a one-off product' }));
+    await fireEvent.changeText(screen.getByLabelText('Product name'), 'Protein bar');
+    for (const label of ['Calories', 'Protein', 'Fat', 'Carbs']) {
+      await fireEvent.changeText(screen.getByLabelText(label), '10');
+    }
+    await fireEvent.press(screen.getByRole('checkbox', { name: /^Save as my food/ }));
+    await fireEvent.changeText(screen.getByLabelText('Grams you ate'), '50');
+    await fireEvent.press(screen.getByRole('button', { name: 'Save and add' }));
+
+    expect(await screen.findByText('You already have a food with this name.')).toBeOnTheScreen();
+    expect(screen.getByLabelText('Product name')).toHaveDisplayValue('Protein bar');
   });
 });

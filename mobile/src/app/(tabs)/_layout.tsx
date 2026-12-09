@@ -2,6 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Tabs } from 'expo-router/js-tabs';
 
 import { HeaderSettingsButton } from '@/components/header-settings-button';
+import { ScreenBottomInset } from '@/components/screen';
 import { getModule, type IconName, type ModuleKey } from '@/constants/modules';
 import { useAppTheme } from '@/hooks/use-app-theme';
 
@@ -25,20 +26,23 @@ export default function TabsLayout() {
   const { colors } = useAppTheme();
 
   return (
-    <Tabs
-      screenOptions={{
-        tabBarActiveTintColor: colors.primary,
-        tabBarInactiveTintColor: colors.textMuted,
-        headerRight: () => <HeaderSettingsButton />,
-      }}>
-      <Tabs.Screen
-        name="index"
-        options={{ title: 'Home', headerTitle: 'FitPlan Pro', tabBarIcon: tabIcon('home-outline') }}
-      />
-      <Tabs.Screen name="training" options={moduleTab('training')} />
-      <Tabs.Screen name="scan" options={moduleTab('scan')} />
-      <Tabs.Screen name="diet" options={moduleTab('diet')} />
-      <Tabs.Screen name="stats" options={moduleTab('stats')} />
-    </Tabs>
+    // The tab bar keeps the screens above the system navigation bar
+    <ScreenBottomInset.Provider value={false}>
+      <Tabs
+        screenOptions={{
+          tabBarActiveTintColor: colors.primary,
+          tabBarInactiveTintColor: colors.textMuted,
+          headerRight: () => <HeaderSettingsButton />,
+        }}>
+        <Tabs.Screen
+          name="index"
+          options={{ title: 'Home', headerTitle: 'FitPlan Pro', tabBarIcon: tabIcon('home-outline') }}
+        />
+        <Tabs.Screen name="training" options={moduleTab('training')} />
+        <Tabs.Screen name="scan" options={moduleTab('scan')} />
+        <Tabs.Screen name="diet" options={moduleTab('diet')} />
+        <Tabs.Screen name="stats" options={moduleTab('stats')} />
+      </Tabs>
+    </ScreenBottomInset.Provider>
   );
 }

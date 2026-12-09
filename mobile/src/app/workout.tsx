@@ -1,23 +1,28 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { randomUUID } from 'expo-crypto';
-import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { router, useLocalSearchParams, usePreventRemove } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, View, type TextInputInstance } from 'react-native';
 
 import { toApiError, userMessage } from '@/api/errors';
 import { AppText } from '@/components/app-text';
 import { Button } from '@/components/button';
 import { Card } from '@/components/card';
+import { Dialog } from '@/components/dialog';
 import { FormMessage } from '@/components/form-message';
-import { OptionGroup } from '@/components/option-group';
+import { OptionGroup, type Option } from '@/components/option-group';
 import { Screen } from '@/components/screen';
+import { SelectField } from '@/components/select-field';
 import { TextField } from '@/components/text-field';
+import { WarningNote } from '@/components/warning-note';
 import { useAppTheme } from '@/hooks/use-app-theme';
+import { savedOffline } from '@/offline/local-logs';
 import { minTouchSize } from '@/theme/tokens';
 import { getActivePlan, type TrainingSession } from '@/training/training-api';
 import { isoDate } from '@/utils/dates';
 import { RestBar, useRestTimer } from '@/workout/rest-timer';
 import { logWorkout } from '@/workout/workout-api';
+import { restoreDrafts, toDraft, workoutDraft } from '@/workout/workout-draft';
 import {
   countNotDone,
   describeAdjustment,
@@ -31,6 +36,22 @@ import {
   type WorkoutResult,
 } from '@/workout/workout-form';
 
+/** Local time of an ISO timestamp, as 14:05 */
+function clockTime(iso: string) {
+  const date = new Date(iso);
+  return `${date.getHours()}:${String(date.getMinutes()).padStart(2, '0')}`;
+}
+
+/** RPE of one set, optional: "–" leaves it empty */
+const SET_RPE_OPTIONS: Option<string>[] = [
+  { value: '', label: '–', hint: 'Not rated' },
+  { value: '1', label: '1', hint: 'Very easy' },
+  ...['2', '3', '4'].map((value) => ({ value, label: value })),
+  { value: '5', label: '5', hint: 'Moderate' },
+  ...['6', '7', '8', '9'].map((value) => ({ value, label: value })),
+  { value: '10', label: '10', hint: 'Maximum effort' },
+];
+
 const RPE_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((value) => ({ value, label: String(value) }));
 
 type SetRowProps = {
@@ -39,9 +60,14 @@ type SetRowProps = {
   set: SetDraft;
   errors: Record<string, string | undefined>;
   onChange: (change: Partial<SetDraft>) => void;
+  /** Lets the screen move to the first wrong value after a failed save */
+  fieldRef: (field: SetField) => (node: TextInputInstance | null) => void;
 };
 
-function SetRow({ name, number, set, errors, onChange }: SetRowProps) {
+type SetField = 'reps' | 'weight' | 'rpe';
+const SET_FIELDS: SetField[] = ['reps', 'weight', 'rpe'];
+
+function SetRow({ name, number, set, errors, onChange, fieldRef }: SetRowProps) {
   const { colors, radius, spacing } = useAppTheme();
   const label = `${name}, set ${number}`;
   return (
@@ -52,6 +78,7 @@ function SetRow({ name, number, set, errors, onChange }: SetRowProps) {
       <View style={[styles.row, { gap: spacing.sm }]}>
         <View style={styles.field}>
           <TextField
+            ref={fieldRef('reps')}
             label="Reps"
             accessibilityLabel={`${label}, reps`}
             value={set.reps}
@@ -62,6 +89,7 @@ function SetRow({ name, number, set, errors, onChange }: SetRowProps) {
         </View>
         <View style={styles.field}>
           <TextField
+            ref={fieldRef('weight')}
             label="kg"
             accessibilityLabel={`${label}, weight in kg`}
             value={set.weight}
@@ -72,32 +100,48 @@ function SetRow({ name, number, set, errors, onChange }: SetRowProps) {
           />
         </View>
         <View style={styles.field}>
-          <TextField
+          {/* Picked from a list, so no keyboard is needed between sets */}
+          <SelectField
             label="RPE"
             accessibilityLabel={`${label}, RPE (optional)`}
+            dialogTitle={`Set ${number}: how hard was it?`}
+            description={
+              <AppText color="textMuted">
+                Optional. Rate the set if you want to; the whole workout is rated at the end.
+              </AppText>
+            }
+            options={SET_RPE_OPTIONS}
             value={set.rpe}
-            onChangeText={(rpe) => onChange({ rpe })}
-            error={errors.rpe}
-            keyboardType="number-pad"
+            onChange={(rpe) => onChange({ rpe })}
             placeholder="–"
+            error={errors.rpe}
           />
         </View>
-        <Pressable
-          accessibilityRole="checkbox"
-          accessibilityState={{ checked: set.done }}
-          accessibilityLabel={`${label}, done`}
-          onPress={() => onChange({ done: !set.done })}
-          style={({ pressed }) => [
-            styles.done,
-            {
-              borderRadius: radius.md,
-              borderColor: set.done ? colors.success : colors.border,
-              backgroundColor: set.done ? colors.success : colors.surface,
-              opacity: pressed ? 0.7 : 1,
-            },
-          ]}>
-          <Ionicons name="checkmark" size={24} color={set.done ? colors.onPrimary : colors.textMuted} />
-        </Pressable>
+        <View style={[styles.doneColumn, { gap: spacing.xs }]}>
+          {/* Column label like Reps, kg and RPE; the checkbox below carries its own name */}
+          <AppText variant="bodyStrong" importantForAccessibility="no" accessibilityElementsHidden>
+            Done
+          </AppText>
+          <Pressable
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: set.done }}
+            accessibilityLabel={`${label}, done`}
+            onPress={() => onChange({ done: !set.done })}
+            style={({ pressed }) => [styles.doneTarget, { opacity: pressed ? 0.7 : 1 }]}>
+            {/* A checkbox, not a field: a small square in the 48 dp touch target */}
+            <View
+              style={[
+                styles.doneBox,
+                {
+                  borderRadius: radius.sm,
+                  borderColor: set.done ? colors.success : colors.outline,
+                  backgroundColor: set.done ? colors.success : colors.surface,
+                },
+              ]}>
+              {set.done ? <Ionicons name="checkmark" size={22} color={colors.onPrimary} /> : null}
+            </View>
+          </Pressable>
+        </View>
       </View>
     </View>
   );
@@ -113,6 +157,22 @@ function ResultView({ result, session }: { result: WorkoutResult; session: Train
   const nameOfPlanned = (id: number) => session.exercises.find((e) => e.id === id)?.exercise_name ?? 'Exercise';
   const nameOfExercise = (id: number) =>
     session.exercises.find((e) => e.exercise_id === id)?.exercise_name ?? 'Exercise';
+
+  if (savedOffline(result)) {
+    // Synced later, a workout updates the records but never adapts the plan (api-rules.md Sync)
+    return (
+      <Screen>
+        <Card style={{ gap: spacing.sm }}>
+          <AppText variant="title">Workout saved on this phone</AppText>
+          <AppText color="textMuted">
+            {session.session_name} is sent to the server when you are back online. A workout sent later counts for your
+            records, but your plan stays the same for the next workout.
+          </AppText>
+        </Card>
+        <Button title="Back to plan" onPress={() => router.back()} />
+      </Screen>
+    );
+  }
 
   return (
     <Screen>
@@ -173,23 +233,62 @@ export default function WorkoutScreen() {
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<WorkoutResult | null>(null);
-  // The same UUID on every retry, so a repeated save is stored once (api-rules.md)
-  const [clientUuid] = useState(() => randomUUID());
+  // The same UUID on every retry, also after a restart from the draft, so a repeated save is stored once (api-rules.md)
+  const [clientUuid, setClientUuid] = useState(() => randomUUID());
+  // Time of the first change; null while nothing was entered, so leaving needs no question
+  const [startedAt, setStartedAt] = useState<string | null>(null);
+  const [restored, setRestored] = useState(false);
+  const [confirmingNotDone, setConfirmingNotDone] = useState(false);
+  const [askingLeave, setAskingLeave] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const leave = useRef<(() => void) | null>(null);
+  const fields = useRef(new Map<string, TextInputInstance>());
   const rest = useRestTimer();
+  const readySessionId = state.status === 'ready' ? state.session.id : null;
 
   useEffect(() => {
-    getActivePlan()
-      .then((plan) => {
+    Promise.all([getActivePlan(), workoutDraft.get(Number(sessionId))])
+      .then(([plan, draft]) => {
         const session = plan?.sessions.find((s) => s.id === Number(sessionId));
         if (!session) {
           setState({ status: 'missing', message: 'This workout is not in your active plan any more.' });
           return;
         }
-        setDrafts(initialDrafts(session));
+        // A workout left half-way continues where it stopped (critique F1)
+        const kept = draft ? restoreDrafts(session, draft) : null;
+        if (draft && kept) {
+          setDrafts(kept);
+          setRpe(draft.rpe);
+          setClientUuid(draft.clientUuid);
+          setStartedAt(draft.startedAt);
+          setRestored(true);
+        } else {
+          setDrafts(initialDrafts(session));
+        }
         setState({ status: 'ready', session });
       })
       .catch((error) => setState({ status: 'missing', message: userMessage(toApiError(error)) }));
   }, [sessionId]);
+
+  // Every change is kept on the phone until the workout is saved
+  useEffect(() => {
+    if (startedAt === null || readySessionId === null || result || leaving) return;
+    const id = setTimeout(() => workoutDraft.set(toDraft(readySessionId, clientUuid, startedAt, rpe, drafts)), 300);
+    return () => clearTimeout(id);
+  }, [drafts, rpe, startedAt, readySessionId, clientUuid, result, leaving]);
+
+  // Back button, back gesture or header arrow with sets entered: ask first (critique F1)
+  usePreventRemove(startedAt !== null && result === null && !leaving, ({ repeat }) => {
+    leave.current = repeat;
+    setAskingLeave(true);
+  });
+  useEffect(() => {
+    if (leaving && leave.current) {
+      const go = leave.current;
+      leave.current = null;
+      go();
+    }
+  }, [leaving]);
 
   if (state.status === 'loading') {
     return (
@@ -211,7 +310,10 @@ export default function WorkoutScreen() {
     return <ResultView result={result} session={session} />;
   }
 
+  const touch = () => setStartedAt((time) => time ?? new Date().toISOString());
+
   function changeSet(e: number, s: number, change: Partial<SetDraft>) {
+    touch();
     if (change.done) {
       rest.start(drafts[e].exercise.rest_seconds);
     }
@@ -224,6 +326,7 @@ export default function WorkoutScreen() {
   }
 
   function changeSetCount(e: number, add: boolean) {
+    touch();
     setDrafts((current) =>
       current.map((draft, i) =>
         i !== e
@@ -233,18 +336,47 @@ export default function WorkoutScreen() {
     );
   }
 
-  async function save() {
+  /** Opens the keyboard on the first wrong value, in screen order (audit A10) */
+  function focusFirstError(found: Record<string, string>) {
+    for (const [e, draft] of drafts.entries()) {
+      for (const s of draft.sets.keys()) {
+        const key = SET_FIELDS.map((field) => fieldKey(e, s, field)).find((k) => found[k]);
+        if (key) {
+          fields.current.get(key)?.focus();
+          return;
+        }
+      }
+    }
+  }
+
+  function save() {
     const found = validateSets(drafts);
     setErrors(found);
     if (Object.keys(found).length > 0 || rpe === null) {
       setMessage(rpe === null ? 'Rate the whole workout (RPE) before saving.' : 'Check the highlighted values.');
+      focusFirstError(found);
       return;
     }
+    // An unticked set lightens the plan (FR-A4), so it is never saved that way by accident (critique F2)
+    if (countNotDone(drafts) > 0) {
+      setConfirmingNotDone(true);
+      return;
+    }
+    send(drafts);
+  }
+
+  async function send(sets: ExerciseDraft[]) {
+    if (rpe === null) return;
+    setConfirmingNotDone(false);
+    setDrafts(sets);
     setBusy(true);
     setMessage(null);
     try {
-      const input = toWorkoutInput({ clientUuid, sessionId: session.id, logDate: isoDate(), rpe, drafts });
-      setResult(await logWorkout(input));
+      const input = toWorkoutInput({ clientUuid, sessionId: session.id, logDate: isoDate(), rpe, drafts: sets });
+      const names = Object.fromEntries(session.exercises.map((e) => [e.exercise_id, e.exercise_name]));
+      const saved = await logWorkout(input, names);
+      await workoutDraft.clear(session.id);
+      setResult(saved);
       rest.skip();
     } catch (error) {
       setMessage(userMessage(toApiError(error)));
@@ -253,17 +385,75 @@ export default function WorkoutScreen() {
     }
   }
 
+  const allDone = () => drafts.map((draft) => ({ ...draft, sets: draft.sets.map((set) => ({ ...set, done: true })) }));
+
+  async function keepAndLeave() {
+    if (startedAt !== null) await workoutDraft.set(toDraft(session.id, clientUuid, startedAt, rpe, drafts));
+    setAskingLeave(false);
+    setLeaving(true);
+  }
+
+  async function discardAndLeave() {
+    await workoutDraft.clear(session.id);
+    setAskingLeave(false);
+    setLeaving(true);
+  }
+
+  function stay() {
+    leave.current = null;
+    setAskingLeave(false);
+  }
+
   const notDone = countNotDone(drafts);
 
   return (
     <View style={styles.fill}>
+      <Dialog
+        visible={confirmingNotDone}
+        title={notDone === 1 ? '1 set is not ticked' : `${notDone} sets are not ticked`}
+        onClose={() => setConfirmingNotDone(false)}
+        footer={
+          <View style={{ gap: spacing.sm }}>
+            <Button title="Mark all as done and save" onPress={() => send(allDone())} />
+            <Button title="Save as not completed" variant="secondary" onPress={() => send(drafts)} />
+            <Button title="Back to the workout" variant="ghost" onPress={() => setConfirmingNotDone(false)} />
+          </View>
+        }>
+        <AppText>
+          A set that is not ticked is saved as not completed, and that exercise gets lighter in your plan next time.
+        </AppText>
+      </Dialog>
+      <Dialog
+        visible={askingLeave}
+        title="Leave the workout?"
+        onClose={stay}
+        footer={
+          <View style={{ gap: spacing.sm }}>
+            <Button title="Keep it and leave" onPress={keepAndLeave} />
+            <Button title="Discard the workout" variant="danger" onPress={discardAndLeave} />
+            <Button title="Stay" variant="ghost" onPress={stay} />
+          </View>
+        }>
+        <AppText>
+          Your sets stay on this phone for 12 hours. Open this workout from your plan to continue where you stopped.
+        </AppText>
+      </Dialog>
       <Screen>
         <Card>
           <AppText variant="title">{session.session_name}</AppText>
           <AppText color="textMuted">
             Tick each set when you finish it. Change the reps or weight if you did something else.
           </AppText>
+          <AppText variant="caption" color="textMuted">
+            RPE of a set is optional. Rating the whole workout at the end is required.
+          </AppText>
         </Card>
+        {restored && startedAt ? (
+          <FormMessage
+            tone="info"
+            message={`Continuing the workout you started at ${clockTime(startedAt)}. Your sets were kept on this phone.`}
+          />
+        ) : null}
 
         {drafts.map((draft, e) => (
           <Card key={draft.exercise.id} style={{ gap: spacing.md }}>
@@ -297,10 +487,15 @@ export default function WorkoutScreen() {
                   rpe: errors[fieldKey(e, s, 'rpe')],
                 }}
                 onChange={(change) => changeSet(e, s, change)}
+                fieldRef={(field) => (node) => {
+                  const key = fieldKey(e, s, field);
+                  if (node) fields.current.set(key, node);
+                  else fields.current.delete(key);
+                }}
               />
             ))}
             <View style={[styles.row, { gap: spacing.sm }]}>
-              <Button title="+ Add set" variant="ghost" onPress={() => changeSetCount(e, true)} style={styles.field} />
+              <Button title="Add a set" variant="ghost" onPress={() => changeSetCount(e, true)} style={styles.field} />
               {draft.sets.length > 1 ? (
                 <Button
                   title="Remove last set"
@@ -315,10 +510,11 @@ export default function WorkoutScreen() {
 
         <Card style={{ gap: spacing.md }}>
           <OptionGroup
-            label="How hard was the whole workout? (RPE)"
+            label="How hard was the whole workout? (RPE, required)"
             options={RPE_OPTIONS}
             value={rpe}
             onChange={(value) => {
+              touch();
               setRpe(value);
               setMessage(null);
             }}
@@ -328,14 +524,16 @@ export default function WorkoutScreen() {
           </AppText>
           <FormMessage message={message} />
           {notDone > 0 ? (
-            <AppText variant="caption" color="textMuted">
-              {notDone === 1 ? '1 set is' : `${notDone} sets are`} not ticked and will be saved as not completed.
-            </AppText>
+            <WarningNote
+              text={`${notDone === 1 ? '1 set is' : `${notDone} sets are`} not ticked and will be saved as not completed.`}
+            />
           ) : null}
           <Button title="Save workout" onPress={save} loading={busy} />
         </Card>
       </Screen>
-      {rest.remaining !== null ? <RestBar remaining={rest.remaining} onSkip={rest.skip} /> : null}
+      {rest.endsAt !== null ? (
+        <RestBar key={rest.endsAt} endsAt={rest.endsAt} onSkip={rest.skip} onDone={rest.skip} />
+      ) : null}
     </View>
   );
 }
@@ -345,5 +543,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'flex-start' },
   field: { flex: 1 },
   info: { width: minTouchSize, height: minTouchSize, alignItems: 'center', justifyContent: 'center' },
-  done: { width: minTouchSize, height: minTouchSize, marginTop: 24, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  doneColumn: { alignItems: 'center' },
+  doneTarget: { width: minTouchSize, height: minTouchSize, alignItems: 'center', justifyContent: 'center' },
+  doneBox: { width: 30, height: 30, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
 });
