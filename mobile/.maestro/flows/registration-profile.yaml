@@ -16,14 +16,20 @@ env:
 - inputText: "Tester"
 - tapOn: "Email"
 - inputText: ${output.email}
+# The label above the field also reads "Password"; index 1 is the field itself.
 - tapOn:
     text: "Password"
-    index: 0
+    index: 1
 - inputText: ${PASSWORD}
+# The keyboard covers the next field on a 6.3 in screen.
+- hideKeyboard
 - tapOn: "Repeat password"
 - inputText: ${PASSWORD}
 - hideKeyboard
-- tapOn: "Create account"
+# Text matching ignores case, so "Create account" alone also finds the title "Create Account".
+- tapOn:
+    text: "Create account"
+    below: "Repeat password"
 
 # Step 1: body data
 - assertVisible: "Set Up Your Profile"

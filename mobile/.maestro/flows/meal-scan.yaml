@@ -10,14 +10,21 @@ name: meal-scan
 - tapOn: "Scan"
 - tapOn: "Lunch"
 - tapOn: "Choose from gallery"
+# The photo picker of Android 14+ has no view ids; the newest photo is first.
 - tapOn:
-    id: "com.google.android.providers.media.module:id/icon_thumbnail"
+    text: "Photo taken on .*"
     index: 0
-- extendedWaitUntil:
-    visible: "Save meal"
-    timeout: 15000
+# Android 16 asks to confirm the choice; older versions return at once.
 - tapOn:
-    text: ".* grams.*"
+    text: "Done"
+    optional: true
+# The review shows the products; "Save meal" is further down.
+- extendedWaitUntil:
+    visible: "Products"
+    timeout: 15000
+# A product row reads "<name>, <n> grams, <n> kcal"; the hint above also mentions grams.
+- tapOn:
+    text: ".*, [0-9]+ grams, .*"
     index: 0
 - tapOn: "Grams"
 - eraseText

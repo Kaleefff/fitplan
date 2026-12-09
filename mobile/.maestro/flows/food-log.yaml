@@ -5,10 +5,22 @@ name: food-log
 ---
 - launchApp
 - tapOn: "Diet"
+# The button is under the plan options, below the fold on a 6.3 in screen.
+- scrollUntilVisible:
+    element: "Generate diet plan"
+    direction: DOWN
+# Meals per day has no default and must be chosen.
+- tapOn:
+    text: "3"
+    below: "Meals per day"
 - tapOn: "Generate diet plan"
 - extendedWaitUntil:
-    visible: "Accept plan"
+    visible: "Generate again"
     timeout: 10000
+# The screen keeps the scroll position of the form; "Accept plan" sits above "Generate again".
+- scrollUntilVisible:
+    element: "Accept plan"
+    direction: UP
 - tapOn: "Accept plan"
 - tapOn: "Open food log"
 - assertVisible: "Today"
@@ -21,15 +33,25 @@ name: food-log
 - tapOn:
     text: "7"
     index: 0
+- scrollUntilVisible:
+    element: "Save meal"
+    direction: DOWN
 - tapOn: "Save meal"
-- assertVisible:
-    text: "Calories: .* left"
-- assertVisible: "Delete breakfast"
+- extendedWaitUntil:
+    visible:
+      text: "Calories: .* left"
+    timeout: 10000
+- scrollUntilVisible:
+    element: "Delete breakfast"
+    direction: DOWN
 - scrollUntilVisible:
     element: "Suggestions for today"
     direction: DOWN
 - tapOn:
     text: "Add .*kcal"
     index: 0
-- assertVisible:
-    text: ".* was added to today's log."
+# The message shows at the top of the screen
+- scrollUntilVisible:
+    element:
+      text: ".* was added to today's log."
+    direction: UP
