@@ -3,6 +3,7 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { AppText } from '@/components/app-text';
 import { Button } from '@/components/button';
 import { Card } from '@/components/card';
+import type { DietPlan } from '@/diet/diet-api';
 import type { TargetsState } from '@/hooks/use-nutrition-targets';
 import { useAppTheme } from '@/hooks/use-app-theme';
 import type { ColorName } from '@/theme/tokens';
@@ -10,6 +11,8 @@ import type { ColorName } from '@/theme/tokens';
 type DailyTargetCardProps = {
   state: TargetsState;
   onRetry: () => void;
+  /** The active diet plan when it is the user's own: its targets are the ones the food log counts (FR-P12) */
+  ownPlan?: DietPlan | null;
 };
 
 function Macro({ label, grams, color }: { label: string; grams: number; color: ColorName }) {
@@ -25,9 +28,33 @@ function Macro({ label, grams, color }: { label: string; grams: number; color: C
   );
 }
 
-// Calorie target and macros of the profile goal (FR-P4, FR-P5), colours as the diet mockup (Rys. 7.8)
-export function DailyTargetCard({ state, onRetry }: DailyTargetCardProps) {
+// Calorie target and macros of the profile goal (FR-P4, FR-P5), colours as the diet mockup (Rys. 7.8);
+// with an own active diet plan, that plan's targets (FR-P12)
+export function DailyTargetCard({ state, onRetry, ownPlan = null }: DailyTargetCardProps) {
   const { spacing } = useAppTheme();
+
+  if (ownPlan) {
+    return (
+      <Card style={{ gap: spacing.md }}>
+        <AppText variant="title">Daily target</AppText>
+        <View style={styles.kcalRow}>
+          <AppText variant="display" color="kcal">
+            {ownPlan.daily_cal_goal}
+          </AppText>
+          <AppText color="textMuted"> kcal / day</AppText>
+        </View>
+        <AppText variant="caption" color="textMuted">
+          Your own targets, from {ownPlan.name}
+          {state.status === 'ready' ? `. Your energy need (TDEE) is ${state.targets.tdee} kcal` : ''}
+        </AppText>
+        <View style={styles.macros}>
+          <Macro label="Protein" grams={ownPlan.protein_goal} color="protein" />
+          <Macro label="Carbs" grams={ownPlan.carbs_goal} color="carbs" />
+          <Macro label="Fats" grams={ownPlan.fat_goal} color="fat" />
+        </View>
+      </Card>
+    );
+  }
 
   if (state.status === 'unavailable') {
     return null;

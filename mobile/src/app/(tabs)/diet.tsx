@@ -10,6 +10,7 @@ import { Card } from '@/components/card';
 import { FormMessage } from '@/components/form-message';
 import { OptionGroup } from '@/components/option-group';
 import { Screen } from '@/components/screen';
+import { WarningNote } from '@/components/warning-note';
 import { acceptDietPlan, getActiveDietPlan, getDraftDietPlan, type DietPlan } from '@/diet/diet-api';
 import { DIET_TYPE_OPTIONS, DietFormView, type DietForm } from '@/diet/diet-form';
 import { DietPlanView } from '@/diet/diet-plan-view';
@@ -37,6 +38,9 @@ function FoodLogCard() {
     </Card>
   );
 }
+
+const openTargets = (planId?: number) =>
+  router.push(planId ? { pathname: '/diet-targets', params: { planId: String(planId) } } : '/diet-targets');
 
 const settingsOf = (plan: DietPlan): DietForm => ({
   meals_per_day: plan.meals_per_day,
@@ -98,6 +102,7 @@ export default function DietScreen() {
             <AppText color="textMuted">
               A 7-day plan of meals that matches your calorie and macro targets. You review it before it starts.
             </AppText>
+            <Button title="Set your own targets" variant="ghost" onPress={() => openTargets()} />
           </Card>
         ) : null}
         {!active && !draft ? <FoodLogCard /> : null}
@@ -110,6 +115,7 @@ export default function DietScreen() {
             setMessage(null);
           }}
           onCancel={active || draft ? () => setFormFrom(null) : undefined}
+          replacesCustomDraft={draft?.source === 'custom'}
         />
       </Screen>
     );
@@ -126,7 +132,7 @@ export default function DietScreen() {
       const apiError = toApiError(error);
       setMessage(
         apiError.status === 409 || apiError.status === 404
-          ? 'This draft can no longer be accepted. Generate the plan again.'
+          ? 'This draft can no longer be accepted. Make a new plan.'
           : userMessage(apiError),
       );
       load();
@@ -137,6 +143,7 @@ export default function DietScreen() {
 
   const plan = showing === 'draft' && draft ? draft : (active ?? draft)!;
   const isDraft = plan.status === 'draft';
+  const isCustom = plan.source === 'custom';
 
   return (
     <Screen>
@@ -162,8 +169,15 @@ export default function DietScreen() {
             : `Active · ${formatDate(plan.start_date!)} – ${formatDate(plan.end_date!)}`}
         </AppText>
         <AppText variant="caption" color="textMuted">
+          {isCustom ? 'Built by you · ' : ''}
           {labelOf(DIET_TYPE_OPTIONS, plan.diet_type)} · {plan.meals_per_day} meals a day
         </AppText>
+        {plan.warnings.map((warning) => (
+          <WarningNote
+            key={warning.code}
+            text={`The daily target is below the recommended minimum of ${warning.minimum} kcal.`}
+          />
+        ))}
         {plan.dietary_restrictions ? (
           <AppText variant="caption" color="textMuted">
             Notes: {plan.dietary_restrictions}
@@ -177,11 +191,16 @@ export default function DietScreen() {
               </AppText>
             ) : null}
             <Button title="Accept plan" onPress={() => accept(plan)} loading={accepting} />
-            <Button title="Generate again" variant="secondary" onPress={() => setFormFrom(settingsOf(plan))} />
+            <Button
+              title={isCustom ? 'Generate a plan instead' : 'Generate again'}
+              variant="secondary"
+              onPress={() => setFormFrom(settingsOf(plan))}
+            />
           </View>
         ) : (
           <Button title="Generate a new plan" variant="secondary" onPress={() => setFormFrom(settingsOf(plan))} />
         )}
+        <Button title="Edit targets" variant="ghost" onPress={() => openTargets(plan.id)} />
         <Button title="Excluded foods" variant="ghost" onPress={() => openExcludedFoods()} />
       </Card>
 
@@ -190,7 +209,10 @@ export default function DietScreen() {
         key={plan.id}
         plan={plan}
         tdee={tdee}
-        onFoodPress={(item) => openExcludedFoods(item.food_item_id)}
+        onFoodPress={isCustom ? undefined : (item) => openExcludedFoods(item.food_item_id)}
+        onEditDay={(day) =>
+          router.push({ pathname: '/diet-day', params: { planId: String(plan.id), day: String(day) } })
+        }
       />
     </Screen>
   );

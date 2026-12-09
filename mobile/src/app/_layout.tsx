@@ -6,6 +6,7 @@ import { useEffect } from 'react';
 import { useSession, SessionProvider } from '@/auth/session';
 import { ConnectionProblem } from '@/components/connection-problem';
 import { useAppTheme } from '@/hooks/use-app-theme';
+import { OfflineSync } from '@/offline/offline-sync';
 import { ReminderSync } from '@/reminders/reminder-sync';
 import { navigationTheme } from '@/theme/navigation-theme';
 import { AppThemeProvider } from '@/theme/theme-provider';
@@ -44,6 +45,7 @@ function RootNavigator() {
     <ThemeProvider value={navigationTheme(scheme, colors)}>
       <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       {status === 'signedIn' ? <ReminderSync userId={user?.id ?? null} /> : null}
+      {status === 'signedIn' ? <OfflineSync /> : null}
       {status === 'unreachable' ? (
         <ConnectionProblem />
       ) : (
@@ -79,6 +81,9 @@ function RootNavigator() {
             <Stack.Screen name="foods" options={{ title: 'Food Database' }} />
             <Stack.Screen name="plan-builder" options={{ title: 'Build Your Plan' }} />
             <Stack.Screen name="plan-session" options={{ title: 'Training Day' }} />
+            <Stack.Screen name="diet-targets" options={{ title: 'Your Own Targets' }} />
+            <Stack.Screen name="diet-day" options={{ title: 'Meals of the Day' }} />
+            <Stack.Screen name="food-form" options={{ title: 'Your Own Food' }} />
           </Stack.Protected>
           {/* The mailed reset link (M-05) opens it in every state */}
           <Stack.Screen name="reset-password" options={{ title: 'New Password' }} />

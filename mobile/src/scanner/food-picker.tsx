@@ -27,7 +27,7 @@ function FoodRow({ food, selected, onPress }: { food: FoodItem; selected: boolea
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ selected }}
-      accessibilityLabel={`${food.name}, ${food.cals_per_100g} kcal per 100 g`}
+      accessibilityLabel={`${food.name}${food.is_custom ? ', my food' : ''}, ${food.cals_per_100g} kcal per 100 g`}
       onPress={onPress}
       style={({ pressed }) => [
         styles.row,
@@ -40,6 +40,7 @@ function FoodRow({ food, selected, onPress }: { food: FoodItem; selected: boolea
       ]}>
       <AppText>{food.name}</AppText>
       <AppText variant="caption" color="textMuted">
+        {food.is_custom ? 'My food · ' : ''}
         {food.cals_per_100g} kcal per 100 g
       </AppText>
     </Pressable>
